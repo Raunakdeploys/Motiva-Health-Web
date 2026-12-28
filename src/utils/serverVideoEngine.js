@@ -1,0 +1,297 @@
+import fs from "fs";
+import path from "path";
+import { execFile } from "child_process";
+import { promisify } from "util";
+import { fileURLToPath } from "url";
+const execFileAsync = promisify(execFile);
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+function resolveExistingDir(subpaths, defaultFallback) {
+  for (const p of subpaths) {
+    if (fs.existsSync(p)) return p;
+  }
+  const chosen = defaultFallback;
+  try {
+    fs.mkdirSync(chosen, { recursive: true });
+  } catch {
+  }
+  return chosen;
+}
+const GENERATED_DIR = resolveExistingDir(
+  [
+    path.join(__dirname, "../../public/videos/generated"),
+    path.join(process.cwd(), "public/videos/generated"),
+    path.join(process.cwd(), "dist/videos/generated"),
+    path.join(__dirname, "../public/videos/generated"),
+    path.join(__dirname, "public/videos/generated")
+  ],
+  path.join(process.cwd(), "public/videos/generated")
+);
+const TEMPLATES_DIR = resolveExistingDir(
+  [
+    path.join(__dirname, "../../public/videos/templates"),
+    path.join(process.cwd(), "public/videos/templates"),
+    path.join(process.cwd(), "dist/videos/templates"),
+    path.join(__dirname, "../public/videos/templates"),
+    path.join(__dirname, "public/videos/templates")
+  ],
+  path.join(process.cwd(), "public/videos/templates")
+);
+let hasFfmpegCached = null;
+async function isFfmpegAvailable() {
+  if (hasFfmpegCached !== null) return hasFfmpegCached;
+  try {
+    await execFileAsync("ffmpeg", ["-version"], { timeout: 5e3 });
+    hasFfmpegCached = true;
+  } catch {
+    hasFfmpegCached = false;
+  }
+  return hasFfmpegCached;
+}
+function findTemplatePath(templateName) {
+  const safeName = path.basename(templateName);
+  const candidates = [
+    path.join(TEMPLATES_DIR, safeName),
+    path.join(process.cwd(), "public", "videos", "templates", safeName),
+    path.join(process.cwd(), "dist", "videos", "templates", safeName),
+    path.join(__dirname, "../../public/videos/templates", safeName),
+    path.join(__dirname, "public/videos/templates", safeName),
+    path.join(process.cwd(), "public", "videos", "test.mp4"),
+    path.join(process.cwd(), "dist", "videos", "test.mp4")
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) {
+      try {
+        const stat = fs.statSync(c);
+        if (stat.size > 1e3) return c;
+      } catch {
+      }
+    }
+  }
+  return null;
+}
+function sanitizeFfmpegText(text) {
+  return String(text || "").replace(/\\/g, "").replace(/'/g, "").replace(/:/g, " ").replace(/%/g, " pct").replace(/[,;]/g, " ").replace(/\r?\n/g, " ").trim();
+}
+function wrapLines(text, maxChars = 32) {
+  const words = String(text || "").split(/\s+/).filter(Boolean);
+  const lines = [];
+  let current = "";
+  for (const word of words) {
+    if ((current + " " + word).trim().length <= maxChars) {
+      current = (current + " " + word).trim();
+    } else {
+      if (current) lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+async function synthesizeFfmpegVideo(options) {
+  const { prompt, aspectRatio, durationSec = 6, imageBase64 } = options;
+  const safeDuration = Math.max(2, Math.min(20, Math.round(durationSec)));
+  const isPortrait = aspectRatio === "9:16";
+  const width = isPortrait ? 720 : 1280;
+  const height = isPortrait ? 1280 : 720;
+  const videoId = `video_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+  const outputPath = path.join(GENERATED_DIR, `${videoId}.mp4`);
+  const ffmpegOk = await isFfmpegAvailable();
+  if (!ffmpegOk) {
+    const templateName = isPortrait ? "metabolic_reel_9_16.mp4" : "metabolic_landscape_16_9.mp4";
+    const foundPath = findTemplatePath(templateName);
+    if (foundPath && fs.existsSync(foundPath)) {
+      fs.copyFileSync(foundPath, outputPath);
+      return `/api/videos/${videoId}.mp4`;
+    }
+    return `/api/videos/${templateName}`;
+  }
+  let inputArgs;
+  let sourceImagePath = "";
+  if (imageBase64) {
+    const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z]+;base64,/, "");
+    sourceImagePath = path.join(GENERATED_DIR, `temp_src_${videoId}.png`);
+    fs.writeFileSync(sourceImagePath, Buffer.from(cleanBase64, "base64"));
+    inputArgs = [
+      "-loop",
+      "1",
+      "-t",
+      safeDuration.toString(),
+      "-i",
+      sourceImagePath,
+      "-f",
+      "lavfi",
+      "-i",
+      "anullsrc=channel_layout=stereo:sample_rate=44100"
+    ];
+  } else {
+    inputArgs = [
+      "-f",
+      "lavfi",
+      "-i",
+      `color=c=#F7F8F5:s=${width}x${height}:d=${safeDuration}`,
+      "-f",
+      "lavfi",
+      "-i",
+      "anullsrc=channel_layout=stereo:sample_rate=44100"
+    ];
+  }
+  const promptLines = wrapLines(prompt, isPortrait ? 28 : 50).slice(0, 3);
+  const line1 = sanitizeFfmpegText(promptLines[0] || "Clinical Evidence Visual");
+  const line2 = sanitizeFfmpegText(promptLines[1] || "");
+  const line3 = sanitizeFfmpegText(promptLines[2] || "");
+  const filters = [];
+  if (imageBase64) {
+    filters.push(`scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`);
+    filters.push(`drawbox=x=0:y=0:w=${width}:h=${height}:color=#24483C@0.25:t=fill`);
+  }
+  filters.push(`drawbox=x=30:y=30:w=${width - 60}:h=${height - 60}:color=#DBE3DA@0.9:t=2`);
+  filters.push(`drawtext=text='MOTIVA':fontcolor=#24483C:fontsize=${isPortrait ? 44 : 48}:x=60:y=70`);
+  filters.push(`drawtext=text='EVIDENCE STUDIO':fontcolor=#627067:fontsize=${isPortrait ? 18 : 20}:x=${isPortrait ? 220 : 240}:y=${isPortrait ? 88 : 90}`);
+  if (isPortrait) {
+    filters.push(`drawtext=text='CLINICAL BRIEF':fontcolor=#C47B5A:fontsize=16:x=60:y=200`);
+    filters.push(`drawtext=text='${line1}':fontcolor=#252E29:fontsize=34:x=60:y=250`);
+    if (line2) filters.push(`drawtext=text='${line2}':fontcolor=#252E29:fontsize=34:x=60:y=298`);
+    if (line3) filters.push(`drawtext=text='${line3}':fontcolor=#252E29:fontsize=34:x=60:y=346`);
+    filters.push(`drawbox=x=60:y=480:w=${width - 120}:h=300:color=#FFFFFF:t=fill`);
+    filters.push(`drawbox=x=60:y=480:w=${width - 120}:h=300:color=#DBE3DA:t=2`);
+    filters.push(`drawtext=text='SOURCE-LINKED DRAFT':fontcolor=#24483C:fontsize=18:x=90:y=525`);
+    filters.push(`drawtext=text='Requires qualified human clinical review':fontcolor=#252E29:fontsize=24:x=90:y=585`);
+    filters.push(`drawtext=text='before external publication.':fontcolor=#252E29:fontsize=24:x=90:y=625`);
+    filters.push(`drawtext=text='MOTIVA Evidence Studio':fontcolor=#627067:fontsize=14:x=60:y=${height - 90}`);
+  } else {
+    filters.push(`drawtext=text='CLINICAL BRIEF':fontcolor=#C47B5A:fontsize=18:x=60:y=180`);
+    filters.push(`drawtext=text='${line1}':fontcolor=#252E29:fontsize=34:x=60:y=230`);
+    if (line2) filters.push(`drawtext=text='${line2}':fontcolor=#252E29:fontsize=34:x=60:y=280`);
+    filters.push(`drawbox=x=60:y=360:w=${width - 120}:h=220:color=#FFFFFF:t=fill`);
+    filters.push(`drawbox=x=60:y=360:w=${width - 120}:h=220:color=#DBE3DA:t=2`);
+    filters.push(`drawtext=text='SOURCE-LINKED DRAFT':fontcolor=#24483C:fontsize=18:x=90:y=400`);
+    filters.push(`drawtext=text='Requires qualified human review before publication.':fontcolor=#252E29:fontsize=24:x=90:y=460`);
+    filters.push(`drawtext=text='MOTIVA Evidence Studio':fontcolor=#627067:fontsize=14:x=60:y=${height - 60}`);
+  }
+  const args = [
+    "-y",
+    ...inputArgs,
+    "-vf",
+    filters.join(","),
+    "-c:v",
+    "libx264",
+    "-pix_fmt",
+    "yuv420p",
+    "-preset",
+    "fast",
+    "-crf",
+    "22",
+    "-c:a",
+    "aac",
+    "-shortest",
+    "-movflags",
+    "+faststart",
+    outputPath
+  ];
+  try {
+    await execFileAsync("ffmpeg", args, { timeout: 6e4 });
+  } finally {
+    if (sourceImagePath && fs.existsSync(sourceImagePath)) {
+      try {
+        fs.unlinkSync(sourceImagePath);
+      } catch {
+      }
+    }
+  }
+  return `/api/videos/${videoId}.mp4`;
+}
+async function renderReelVideoOnServer(scenes, _reelId = "export") {
+  const width = 720;
+  const height = 1280;
+  const videoId = `reel_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+  const outputPath = path.join(GENERATED_DIR, `${videoId}.mp4`);
+  const ffmpegOk = await isFfmpegAvailable();
+  if (!ffmpegOk) {
+    const foundPath = findTemplatePath("metabolic_reel_9_16.mp4");
+    if (foundPath && fs.existsSync(foundPath)) {
+      fs.copyFileSync(foundPath, outputPath);
+      return `/api/videos/${videoId}.mp4`;
+    }
+    return "/api/videos/metabolic_reel_9_16.mp4";
+  }
+  const safeScenes = scenes.slice(0, 10);
+  const sceneVideoPaths = [];
+  const tempDir = path.join(GENERATED_DIR, `temp_reel_${videoId}`);
+  fs.mkdirSync(tempDir, { recursive: true });
+  try {
+    for (let i = 0; i < safeScenes.length; i++) {
+      const scene = safeScenes[i];
+      const duration = Math.max(3, Math.min(15, Math.round(scene.duration_sec || 5)));
+      const sceneVideoPath = path.join(tempDir, `scene_${i}.mp4`);
+      sceneVideoPaths.push(sceneVideoPath);
+      const title = sanitizeFfmpegText(scene.title || `SCENE ${i + 1}`);
+      const textLines = wrapLines(scene.on_screen_text || "", 28).slice(0, 3);
+      const voLines = wrapLines(scene.voiceover_script || "", 36).slice(0, 3);
+      const bRoll = sanitizeFfmpegText(scene.visual_cue || scene.visual_b_roll || "Clinical visual").slice(0, 36);
+      const filters = [
+        `drawbox=x=30:y=30:w=${width - 60}:h=${height - 60}:color=#DBE3DA@0.9:t=2`,
+        `drawtext=text='MOTIVA':fontcolor=#24483C:fontsize=44:x=60:y=70`,
+        `drawtext=text='SCENE ${i + 1} OF ${safeScenes.length}':fontcolor=#627067:fontsize=16:x=${width - 210}:y=88`,
+        `drawbox=x=60:y=125:w=${width - 120}:h=4:color=#DBE3DA:t=fill`,
+        `drawbox=x=60:y=125:w=${Math.round((i + 1) / safeScenes.length * (width - 120))}:h=4:color=#24483C:t=fill`,
+        `drawtext=text='${title}':fontcolor=#C47B5A:fontsize=18:x=60:y=200`
+      ];
+      textLines.forEach((line, idx) => {
+        filters.push(`drawtext=text='${sanitizeFfmpegText(line)}':fontcolor=#252E29:fontsize=34:x=60:y=${260 + idx * 48}`);
+      });
+      filters.push(`drawbox=x=60:y=500:w=${width - 120}:h=340:color=#FFFFFF:t=fill`);
+      filters.push(`drawbox=x=60:y=500:w=${width - 120}:h=340:color=#DBE3DA:t=2`);
+      filters.push(`drawtext=text='VOICEOVER SCRIPT':fontcolor=#24483C:fontsize=16:x=90:y=540`);
+      voLines.forEach((line, idx) => {
+        filters.push(`drawtext=text='${sanitizeFfmpegText(line)}':fontcolor=#252E29:fontsize=22:x=90:y=${590 + idx * 40}`);
+      });
+      filters.push(`drawtext=text='Visual cue  ${bRoll}':fontcolor=#627067:fontsize=15:x=90:y=760`);
+      filters.push(`drawtext=text='MOTIVA Evidence Studio':fontcolor=#627067:fontsize=14:x=60:y=${height - 90}`);
+      await execFileAsync(
+        "ffmpeg",
+        [
+          "-y",
+          "-f",
+          "lavfi",
+          "-i",
+          `color=c=#F7F8F5:s=${width}x${height}:d=${duration}`,
+          "-vf",
+          filters.join(","),
+          "-c:v",
+          "libx264",
+          "-pix_fmt",
+          "yuv420p",
+          "-preset",
+          "fast",
+          "-crf",
+          "22",
+          sceneVideoPath
+        ],
+        { timeout: 6e4 }
+      );
+    }
+    const concatListFile = path.join(tempDir, "concat_list.txt");
+    const concatLines = sceneVideoPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n");
+    fs.writeFileSync(concatListFile, concatLines);
+    await execFileAsync(
+      "ffmpeg",
+      ["-y", "-f", "concat", "-safe", "0", "-i", concatListFile, "-c", "copy", "-movflags", "+faststart", outputPath],
+      { timeout: 6e4 }
+    );
+    return `/api/videos/${videoId}.mp4`;
+  } finally {
+    try {
+      if (fs.existsSync(tempDir)) {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    } catch {
+    }
+  }
+}
+export {
+  findTemplatePath,
+  isFfmpegAvailable,
+  renderReelVideoOnServer,
+  synthesizeFfmpegVideo
+};
