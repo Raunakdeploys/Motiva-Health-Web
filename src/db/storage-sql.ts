@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { db } from './index.ts';
+import { db, isDatabaseConfigured } from './index.ts';
 import { auditLogs, claims, deliverables, evidencePassages, papers, scheduledPosts } from './schema.ts';
 import type {
   CarouselContent,
@@ -26,7 +26,36 @@ function toIsoString(value: Date | null | undefined): string {
   return value instanceof Date ? value.toISOString() : new Date().toISOString();
 }
 
+type DeliverableEntry = {
+  paperId: string;
+  deliverableType: 'CAROUSEL' | 'STATIC' | 'REEL';
+  payload: CarouselContent | StaticPostContent | ReelContent;
+  updatedAt: number;
+};
+
+const memPapers = new Map<string, Map<string, PaperRecord>>();
+const memPassages = new Map<string, Map<string, EvidencePassage>>();
+const memClaims = new Map<string, Map<string, ClaimRecord>>();
+const memDeliverables = new Map<string, Map<string, DeliverableEntry>>();
+const memScheduledPosts = new Map<string, Map<string, ScheduledPost>>();
+const memAuditLogs = new Map<string, AuditLogEntry[]>();
+
+function getMap<T>(store: Map<string, Map<string, T>>, userId: string): Map<string, T> {
+  let inner = store.get(userId);
+  if (!inner) {
+    inner = new Map<string, T>();
+    store.set(userId, inner);
+  }
+  return inner;
+}
+
 async function assertOwnedPaper(userId: string, paperId: string): Promise<void> {
+  if (!isDatabaseConfigured) {
+    if (!getMap(memPapers, userId).has(paperId)) {
+      throw new Error('Paper does not belong to this account.');
+    }
+    return;
+  }
   const [paper] = await db.select({ id: papers.id }).from(papers).where(and(
     eq(papers.userId, userId),
     eq(papers.id, paperId),
@@ -35,6 +64,11 @@ async function assertOwnedPaper(userId: string, paperId: string): Promise<void> 
 }
 
 export async function getUserPapers(userId: string): Promise<PaperRecord[]> {
+  if (!isDatabaseConfigured) {
+    return Array.from(getMap(memPapers, userId).values()).sort((a, b) =>
+      String(b.uploaded_at || '').localeCompare(String(a.uploaded_at || ''))
+    );
+  }
   const rows = await db.select().from(papers).where(eq(papers.userId, userId)).orderBy(desc(papers.createdAt));
   return rows.map((row) => ({
     paper_id: row.id,
@@ -55,6 +89,13 @@ export async function getUserPapers(userId: string): Promise<PaperRecord[]> {
 }
 
 export async function saveUserPaper(userId: string, paper: PaperRecord): Promise<void> {
+  if (!isDatabaseConfigured) {
+    getMap(memPapers, userId).set(paper.paper_id, {
+      ...paper,
+      uploaded_at: paper.uploaded_at || new Date().toISOString(),
+    });
+    return;
+  }
   const parsedYear = Number.parseInt(paper.year, 10);
   const updatedAt = new Date();
   await db.insert(papers).values({
@@ -95,6 +136,18 @@ export async function saveUserPaper(userId: string, paper: PaperRecord): Promise
 }
 
 export async function deleteUserPaper(userId: string, paperId: string): Promise<void> {
+  if (!isDatabaseConfigured) {
+    getMap(memPapers, userId).delete(paperId);
+    const pMap = getMap(memPassages, userId);
+    for (const [id, p] of pMap) if (p.paper_id === paperId) pMap.delete(id);
+    const cMap = getMap(memClaims, userId);
+    for (const [id, c] of cMap) if (c.paper_id === paperId) cMap.delete(id);
+    const dMap = getMap(memDeliverables, userId);
+    for (const [id, d] of dMap) if (d.paperId === paperId) dMap.delete(id);
+    const sMap = getMap(memScheduledPosts, userId);
+    for (const [id, s] of sMap) if (s.paper_id === paperId) sMap.delete(id);
+    return;
+  }
   await db.transaction(async (transaction) => {
     await transaction.delete(evidencePassages).where(and(
       eq(evidencePassages.userId, userId),
@@ -111,6 +164,11 @@ export async function deleteUserPaper(userId: string, paperId: string): Promise<
 }
 
 export async function getUserPassages(userId: string, paperId?: string): Promise<EvidencePassage[]> {
+  if (!isDatabaseConfigured) {
+    const all = Array.from(getMap(memPassages, userId).values());
+    const filtered = paperId ? all.filter((p) => p.paper_id === paperId) : all;
+    return filtered.sort((a, b) => a.pdf_page_index - b.pdf_page_index);
+  }
   const condition = paperId
     ? and(eq(evidencePassages.userId, userId), eq(evidencePassages.paperId, paperId))
     : eq(evidencePassages.userId, userId);
@@ -130,6 +188,17 @@ export async function getUserPassages(userId: string, paperId?: string): Promise
 export async function saveUserPassages(userId: string, paperId: string, passagesList: EvidencePassage[]): Promise<void> {
   if (passagesList.length === 0) return;
   await assertOwnedPaper(userId, paperId);
+  if (!isDatabaseConfigured) {
+    const pMap = getMap(memPassages, userId);
+    for (const passage of passagesList) {
+      pMap.set(passage.evidence_id, {
+        ...passage,
+        paper_id: paperId,
+        char_count: passage.char_count || passage.verbatim_text.length,
+      });
+    }
+    return;
+  }
   const now = new Date();
   await db.insert(evidencePassages).values(passagesList.map((passage) => ({
     id: passage.evidence_id,
@@ -159,6 +228,11 @@ export async function saveUserPassages(userId: string, paperId: string, passages
 }
 
 export async function getUserClaims(userId: string, paperId?: string): Promise<ClaimRecord[]> {
+  if (!isDatabaseConfigured) {
+    const all = Array.from(getMap(memClaims, userId).values());
+    const filtered = paperId ? all.filter((c) => c.paper_id === paperId) : all;
+    return filtered.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+  }
   const condition = paperId
     ? and(eq(claims.userId, userId), eq(claims.paperId, paperId))
     : eq(claims.userId, userId);
@@ -186,6 +260,13 @@ export async function getUserClaims(userId: string, paperId?: string): Promise<C
 
 export async function saveUserClaim(userId: string, claim: ClaimRecord): Promise<void> {
   await assertOwnedPaper(userId, claim.paper_id);
+  if (!isDatabaseConfigured) {
+    getMap(memClaims, userId).set(claim.claim_id, {
+      ...claim,
+      updated_at: new Date().toISOString(),
+    });
+    return;
+  }
   const updatedAt = new Date();
   const values = {
     id: claim.claim_id,
@@ -214,6 +295,10 @@ export async function saveUserClaim(userId: string, claim: ClaimRecord): Promise
 }
 
 export async function deleteUserClaim(userId: string, claimId: string): Promise<void> {
+  if (!isDatabaseConfigured) {
+    getMap(memClaims, userId).delete(claimId);
+    return;
+  }
   await db.delete(claims).where(and(eq(claims.id, claimId), eq(claims.userId, userId)));
 }
 
@@ -222,6 +307,18 @@ export async function getUserDeliverables(userId: string, paperId?: string): Pro
   staticPosts: StaticPostContent[];
   reels: ReelContent[];
 }> {
+  if (!isDatabaseConfigured) {
+    const result = { carousels: [] as CarouselContent[], staticPosts: [] as StaticPostContent[], reels: [] as ReelContent[] };
+    const entries = Array.from(getMap(memDeliverables, userId).values())
+      .filter((entry) => !paperId || entry.paperId === paperId)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    for (const entry of entries) {
+      if (entry.deliverableType === 'CAROUSEL') result.carousels.push(entry.payload as CarouselContent);
+      else if (entry.deliverableType === 'STATIC') result.staticPosts.push(entry.payload as StaticPostContent);
+      else if (entry.deliverableType === 'REEL') result.reels.push(entry.payload as ReelContent);
+    }
+    return result;
+  }
   const condition = paperId
     ? and(eq(deliverables.userId, userId), eq(deliverables.paperId, paperId))
     : eq(deliverables.userId, userId);
@@ -250,6 +347,15 @@ export async function saveUserDeliverable(
   payload: CarouselContent | StaticPostContent | ReelContent,
 ): Promise<void> {
   await assertOwnedPaper(userId, paperId);
+  if (!isDatabaseConfigured) {
+    getMap(memDeliverables, userId).set(id, {
+      paperId,
+      deliverableType,
+      payload,
+      updatedAt: Date.now(),
+    });
+    return;
+  }
   const updatedAt = new Date();
   await db.insert(deliverables).values({
     id,
@@ -272,12 +378,22 @@ export async function saveUserDeliverable(
 }
 
 export async function getUserScheduledPosts(userId: string): Promise<ScheduledPost[]> {
+  if (!isDatabaseConfigured) {
+    return Array.from(getMap(memScheduledPosts, userId).values()).reverse();
+  }
   const rows = await db.select().from(scheduledPosts).where(eq(scheduledPosts.userId, userId)).orderBy(desc(scheduledPosts.updatedAt));
   return rows.map((row) => row.payload as ScheduledPost);
 }
 
 export async function upsertUserScheduledPosts(userId: string, posts: ScheduledPost[]): Promise<void> {
   const paperIds = [...new Set(posts.map((post) => post.paper_id))];
+  if (!isDatabaseConfigured) {
+    const owned = getMap(memPapers, userId);
+    if (paperIds.some((id) => !owned.has(id))) throw new Error('Editorial plan includes a paper outside this account.');
+    const sMap = getMap(memScheduledPosts, userId);
+    for (const post of posts) sMap.set(post.id, post);
+    return;
+  }
   if (paperIds.length > 0) {
     const ownedPapers = await db.select({ id: papers.id }).from(papers).where(and(
       eq(papers.userId, userId),
@@ -302,6 +418,14 @@ export async function upsertUserScheduledPosts(userId: string, posts: ScheduledP
 
 export async function replaceUserScheduledPosts(userId: string, posts: ScheduledPost[]): Promise<void> {
   const paperIds = [...new Set(posts.map((post) => post.paper_id))];
+  if (!isDatabaseConfigured) {
+    const owned = getMap(memPapers, userId);
+    if (paperIds.some((id) => !owned.has(id))) throw new Error('Editorial plan includes a paper outside this account.');
+    const sMap = getMap(memScheduledPosts, userId);
+    sMap.clear();
+    for (const post of posts) sMap.set(post.id, post);
+    return;
+  }
   if (paperIds.length > 0) {
     const ownedPapers = await db.select({ id: papers.id }).from(papers).where(and(
       eq(papers.userId, userId),
@@ -325,6 +449,9 @@ export async function replaceUserScheduledPosts(userId: string, posts: Scheduled
 }
 
 export async function getUserAuditLogs(userId: string): Promise<AuditLogEntry[]> {
+  if (!isDatabaseConfigured) {
+    return (memAuditLogs.get(userId) || []).slice(0, 500);
+  }
   const rows = await db.select().from(auditLogs).where(eq(auditLogs.userId, userId)).orderBy(desc(auditLogs.createdAt)).limit(500);
   return rows.map((row) => row.payload as AuditLogEntry);
 }
@@ -338,5 +465,11 @@ export async function appendUserAuditLog(
     id: randomUUID(),
     timestamp: new Date().toISOString(),
   };
+  if (!isDatabaseConfigured) {
+    const list = memAuditLogs.get(userId) || [];
+    list.unshift(payload);
+    memAuditLogs.set(userId, list.slice(0, 500));
+    return;
+  }
   await db.insert(auditLogs).values({ id: payload.id, userId, payload, createdAt: new Date(payload.timestamp) });
 }

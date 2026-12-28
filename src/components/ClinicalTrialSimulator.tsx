@@ -113,31 +113,31 @@ export const ClinicalTrialSimulator: React.FC<ClinicalTrialSimulatorProps> = ({ 
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#351D1D]/70 backdrop-blur-xs">
-      <div className="relative w-full max-w-4xl bg-[#FFFDF9] rounded-xs shadow-2xl overflow-hidden border border-[#E6CBBD] flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#252E29]/70 backdrop-blur-xs">
+      <div className="relative w-full max-w-4xl bg-[#FFFFFF] rounded-xs shadow-2xl overflow-hidden border border-[#E3E9E3] flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="px-6 py-4 bg-[#FAF6F0] border-b border-[#E6CBBD] flex items-center justify-between shrink-0">
+        <div className="px-6 py-4 bg-[#F7F8F5] border-b border-[#E3E9E3] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xs bg-[#C04E2A] text-[#FFFDF9] flex items-center justify-center shadow-xs">
+            <div className="w-9 h-9 rounded-xs bg-[#C47B5A] text-[#FFFFFF] flex items-center justify-center shadow-xs">
               <Activity className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-serif font-bold text-[#351D1D]">
+                <h2 className="text-base font-serif font-bold text-[#252E29]">
                   Illustrative Scenario Sandbox
                 </h2>
-                <span className="px-2 py-0.5 rounded-xs bg-[#C04E2A]/15 text-[#C04E2A] text-[10px] font-mono font-bold uppercase tracking-wider">
+                <span className="px-2 py-0.5 rounded-xs bg-[#C47B5A]/15 text-[#C47B5A] text-[10px] font-mono font-bold uppercase tracking-wider">
                   DEMO ONLY
                 </span>
               </div>
-              <p className="text-xs text-[#786A61] font-mono">
+              <p className="text-xs text-[#627067] font-mono">
                 Synthetic scenario values from an unvalidated demo formula; not a clinical forecast.
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="text-[#786A61] hover:text-[#351D1D] p-1.5 rounded-xs hover:bg-[#E6CBBD]/40 transition-colors cursor-pointer"
+            className="text-[#627067] hover:text-[#252E29] p-1.5 rounded-xs hover:bg-[#E3E9E3]/40 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -151,7 +151,7 @@ export const ClinicalTrialSimulator: React.FC<ClinicalTrialSimulatorProps> = ({ 
 
           {/* Phenotype selector */}
           <div className="space-y-2">
-            <label className="block text-xs font-mono uppercase tracking-wider text-[#786A61] font-bold">
+            <label className="block text-xs font-mono uppercase tracking-wider text-[#627067] font-bold">
               01. Select a Synthetic Demo Profile
             </label>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -164,20 +164,20 @@ export const ClinicalTrialSimulator: React.FC<ClinicalTrialSimulatorProps> = ({ 
                     onClick={() => handleSelectPhenotype(p)}
                     className={`p-3.5 text-left rounded-xs border transition-all cursor-pointer flex flex-col justify-between ${
                       isSelected
-                        ? 'bg-[#661414] text-[#FFFDF9] border-[#661414] shadow-sm'
-                        : 'bg-[#FAF6F0] hover:bg-[#F5EFE6] text-[#351D1D] border-[#E6CBBD]'
+                        ? 'bg-[#24483C] text-[#FFFFFF] border-[#24483C] shadow-sm'
+                        : 'bg-[#F7F8F5] hover:bg-[#F5EFE6] text-[#252E29] border-[#E3E9E3]'
                     }`}
                   >
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-serif font-bold leading-snug">{p.name}</span>
-                        {isSelected && <ShieldCheck className="w-4 h-4 text-[#C04E2A] shrink-0" />}
+                        {isSelected && <ShieldCheck className="w-4 h-4 text-[#C47B5A] shrink-0" />}
                       </div>
-                      <p className={`text-[11px] leading-relaxed ${isSelected ? 'text-[#F5EBDF]' : 'text-[#786A61]'}`}>
+                      <p className={`text-[11px] leading-relaxed ${isSelected ? 'text-[#EDF3EE]' : 'text-[#627067]'}`}>
                         {p.profile}
                       </p>
                     </div>
-                    <div className={`mt-3 pt-2 border-t flex items-center justify-between text-[10px] font-mono ${isSelected ? 'border-[#8B2323] text-[#F5EBDF]' : 'border-[#E6CBBD] text-[#786A61]'}`}>
+                    <div className={`mt-3 pt-2 border-t flex items-center justify-between text-[10px] font-mono ${isSelected ? 'border-[#8B2323] text-[#EDF3EE]' : 'border-[#E3E9E3] text-[#627067]'}`}>
                       <span>              Demo profile · Age {p.age} · {p.gender}</span>
                       <span>Baseline Fat: {p.baselineFatPct}%</span>
                     </div>
@@ -188,18 +188,18 @@ export const ClinicalTrialSimulator: React.FC<ClinicalTrialSimulatorProps> = ({ 
           </div>
 
           {/* Sliders Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-5 bg-[#FAF6F0] rounded-xs border border-[#E6CBBD]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-5 bg-[#F7F8F5] rounded-xs border border-[#E3E9E3]">
             <div className="space-y-4">
-              <h3 className="text-xs font-serif font-bold text-[#351D1D] uppercase tracking-wider flex items-center gap-1.5">
-                <Sliders className="w-4 h-4 text-[#C04E2A]" />
+              <h3 className="text-xs font-serif font-bold text-[#252E29] uppercase tracking-wider flex items-center gap-1.5">
+                <Sliders className="w-4 h-4 text-[#C47B5A]" />
                 <span>Illustrative inputs</span>
               </h3>
 
               {/* Protein Slider */}
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-medium text-[#351D1D]">
+                <div className="flex justify-between text-xs font-medium text-[#252E29]">
                   <span>Demo protein input</span>
-                  <span className="font-mono font-bold text-[#661414]">{protein}g / day</span>
+                  <span className="font-mono font-bold text-[#24483C]">{protein}g / day</span>
                 </div>
                 <input
                   type="range"
@@ -208,16 +208,16 @@ export const ClinicalTrialSimulator: React.FC<ClinicalTrialSimulatorProps> = ({ 
                   step="5"
                   value={protein}
                   onChange={(e) => setProtein(Number(e.target.value))}
-                  className="w-full accent-[#661414] cursor-pointer"
+                  className="w-full accent-[#24483C] cursor-pointer"
                 />
-                <p className="text-[10px] text-[#786A61]">Illustrative value only; not a nutrition recommendation.</p>
+                <p className="text-[10px] text-[#627067]">Illustrative value only; not a nutrition recommendation.</p>
               </div>
 
               {/* Caloric Deficit Slider */}
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-medium text-[#351D1D]">
+                <div className="flex justify-between text-xs font-medium text-[#252E29]">
                   <span>Demo calorie-deficit input</span>
-                  <span className="font-mono font-bold text-[#C04E2A]">{deficit > 0 ? `-${deficit}` : `+${Math.abs(deficit)}`} kcal</span>
+                  <span className="font-mono font-bold text-[#C47B5A]">{deficit > 0 ? `-${deficit}` : `+${Math.abs(deficit)}`} kcal</span>
                 </div>
                 <input
                   type="range"
@@ -226,23 +226,23 @@ export const ClinicalTrialSimulator: React.FC<ClinicalTrialSimulatorProps> = ({ 
                   step="50"
                   value={deficit}
                   onChange={(e) => setDeficit(Number(e.target.value))}
-                  className="w-full accent-[#C04E2A] cursor-pointer"
+                  className="w-full accent-[#C47B5A] cursor-pointer"
                 />
-                <p className="text-[10px] text-[#786A61]">Illustrative value only; this formula does not model clinical effects.</p>
+                <p className="text-[10px] text-[#627067]">Illustrative value only; this formula does not model clinical effects.</p>
               </div>
             </div>
 
             <div className="space-y-4">
-              <h3 className="text-xs font-serif font-bold text-[#351D1D] uppercase tracking-wider flex items-center gap-1.5">
-                <HeartPulse className="w-4 h-4 text-[#416C49]" />
+              <h3 className="text-xs font-serif font-bold text-[#252E29] uppercase tracking-wider flex items-center gap-1.5">
+                <HeartPulse className="w-4 h-4 text-[#24483C]" />
                 <span>Illustrative inputs</span>
               </h3>
 
               {/* Training Days */}
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-medium text-[#351D1D]">
+                <div className="flex justify-between text-xs font-medium text-[#252E29]">
                   <span>Demo training-frequency input</span>
-                  <span className="font-mono font-bold text-[#416C49]">{trainingDays} days / week</span>
+                  <span className="font-mono font-bold text-[#24483C]">{trainingDays} days / week</span>
                 </div>
                 <input
                   type="range"
@@ -251,16 +251,16 @@ export const ClinicalTrialSimulator: React.FC<ClinicalTrialSimulatorProps> = ({ 
                   step="1"
                   value={trainingDays}
                   onChange={(e) => setTrainingDays(Number(e.target.value))}
-                  className="w-full accent-[#416C49] cursor-pointer"
+                  className="w-full accent-[#24483C] cursor-pointer"
                 />
-                <p className="text-[10px] text-[#786A61]">Illustrative value only; not an exercise recommendation.</p>
+                <p className="text-[10px] text-[#627067]">Illustrative value only; not an exercise recommendation.</p>
               </div>
 
               {/* Sleep Duration */}
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-medium text-[#351D1D]">
+                <div className="flex justify-between text-xs font-medium text-[#252E29]">
                   <span>Demo sleep-duration input</span>
-                  <span className="font-mono font-bold text-[#351D1D]">{sleep} hours / night</span>
+                  <span className="font-mono font-bold text-[#252E29]">{sleep} hours / night</span>
                 </div>
                 <input
                   type="range"
@@ -269,46 +269,46 @@ export const ClinicalTrialSimulator: React.FC<ClinicalTrialSimulatorProps> = ({ 
                   step="0.5"
                   value={sleep}
                   onChange={(e) => setSleep(Number(e.target.value))}
-                  className="w-full accent-[#351D1D] cursor-pointer"
+                  className="w-full accent-[#252E29] cursor-pointer"
                 />
-                <p className="text-[10px] text-[#786A61]">Illustrative value only; not a health recommendation.</p>
+                <p className="text-[10px] text-[#627067]">Illustrative value only; not a health recommendation.</p>
               </div>
             </div>
           </div>
 
           {/* 12-Week Predictive Results Dashboard */}
           <div className="space-y-3">
-            <h3 className="text-xs font-mono uppercase tracking-wider text-[#786A61] font-bold">
+            <h3 className="text-xs font-mono uppercase tracking-wider text-[#627067] font-bold">
               02. Illustrative 12-Week Demo Output (Not Validated)
             </h3>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-4 rounded-xs text-center space-y-1 shadow-2xs">
-                <span className="text-[10px] font-mono text-[#786A61] uppercase tracking-wider block">Demo fat-change value</span>
-                <span className="text-2xl font-serif font-bold text-[#661414]">{predictedFatLossPct}%</span>
-                <span className="text-[10px] text-[#786A61] font-medium block">Arbitrary demo output</span>
+              <div className="bg-[#FFFFFF] border border-[#E3E9E3] p-4 rounded-xs text-center space-y-1 shadow-2xs">
+                <span className="text-[10px] font-mono text-[#627067] uppercase tracking-wider block">Demo fat-change value</span>
+                <span className="text-2xl font-serif font-bold text-[#24483C]">{predictedFatLossPct}%</span>
+                <span className="text-[10px] text-[#627067] font-medium block">Arbitrary demo output</span>
               </div>
 
-              <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-4 rounded-xs text-center space-y-1 shadow-2xs">
-                <span className="text-[10px] font-mono text-[#786A61] uppercase tracking-wider block">Demo muscle-change value</span>
-                <span className="text-2xl font-serif font-bold text-[#351D1D]">
+              <div className="bg-[#FFFFFF] border border-[#E3E9E3] p-4 rounded-xs text-center space-y-1 shadow-2xs">
+                <span className="text-[10px] font-mono text-[#627067] uppercase tracking-wider block">Demo muscle-change value</span>
+                <span className="text-2xl font-serif font-bold text-[#252E29]">
                   {predictedMuscleRetainedKg >= 0 ? `+${predictedMuscleRetainedKg}kg` : `${predictedMuscleRetainedKg}kg`}
                 </span>
-                <span className="text-[10px] text-[#786A61] font-medium block">Arbitrary demo output</span>
+                <span className="text-[10px] text-[#627067] font-medium block">Arbitrary demo output</span>
               </div>
 
-              <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-4 rounded-xs text-center space-y-1 shadow-2xs">
-                <span className="text-[10px] font-mono text-[#786A61] uppercase tracking-wider block">Demo RMR value</span>
-                <span className="text-2xl font-serif font-bold text-[#351D1D]">
+              <div className="bg-[#FFFFFF] border border-[#E3E9E3] p-4 rounded-xs text-center space-y-1 shadow-2xs">
+                <span className="text-[10px] font-mono text-[#627067] uppercase tracking-wider block">Demo RMR value</span>
+                <span className="text-2xl font-serif font-bold text-[#252E29]">
                   {predictedRmrDelta > 0 ? `+${predictedRmrDelta}` : predictedRmrDelta} kcal
                 </span>
-                <span className="text-[10px] text-[#786A61] font-medium block">Arbitrary demo output</span>
+                <span className="text-[10px] text-[#627067] font-medium block">Arbitrary demo output</span>
               </div>
 
-              <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-4 rounded-xs text-center space-y-1 shadow-2xs">
-                <span className="text-[10px] font-mono text-[#786A61] uppercase tracking-wider block">Demo-only index</span>
-                <span className="text-2xl font-serif font-bold text-[#351D1D]">{insulinSensitivityScore} / 100</span>
-                <span className="text-[10px] text-[#786A61] font-medium block">Arbitrary demo output</span>
+              <div className="bg-[#FFFFFF] border border-[#E3E9E3] p-4 rounded-xs text-center space-y-1 shadow-2xs">
+                <span className="text-[10px] font-mono text-[#627067] uppercase tracking-wider block">Demo-only index</span>
+                <span className="text-2xl font-serif font-bold text-[#252E29]">{insulinSensitivityScore} / 100</span>
+                <span className="text-[10px] text-[#627067] font-medium block">Arbitrary demo output</span>
               </div>
             </div>
           </div>
@@ -325,13 +325,13 @@ export const ClinicalTrialSimulator: React.FC<ClinicalTrialSimulatorProps> = ({ 
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-[#FAF6F0] border-t border-[#E6CBBD] flex items-center justify-between shrink-0">
-          <span className="text-[11px] font-mono text-[#786A61]">
+        <div className="px-6 py-4 bg-[#F7F8F5] border-t border-[#E3E9E3] flex items-center justify-between shrink-0">
+          <span className="text-[11px] font-mono text-[#627067]">
             MOTIVA scenario sandbox · Not medical advice
           </span>
           <button
             onClick={onClose}
-            className="px-5 py-2 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs transition-colors cursor-pointer"
+            className="px-5 py-2 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs transition-colors cursor-pointer"
           >
             Close Simulator
           </button>

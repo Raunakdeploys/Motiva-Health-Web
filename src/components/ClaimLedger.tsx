@@ -34,6 +34,7 @@ interface ClaimLedgerProps {
   onBatchUpdateClaims?: (claims: ClaimRecord[]) => void;
   onViewSourcePassage: (evidenceId: string) => void;
   onNavigateToStudio: () => void;
+  onNavigateToVerify?: (query: string) => void;
   selectedClaimId?: string | null;
   onSelectClaim?: (claim: ClaimRecord) => void;
   onResumeContentGeneration?: () => void;
@@ -48,6 +49,7 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
   onDeleteClaim,
   onViewSourcePassage,
   onNavigateToStudio,
+  onNavigateToVerify,
   selectedClaimId: externalSelectedClaimId,
   onSelectClaim,
   onResumeContentGeneration,
@@ -60,10 +62,13 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
   const [auditSummary, setAuditSummary] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
 
-  // Edit claim modal state
-  const [editingClaim, setEditingClaim] = useState<ClaimRecord | null>(null);
+  // Inline flag & reject states (no window.prompt / window.confirm)
+  const [showFlagForm, setShowFlagForm] = useState(false);
+  const [flagNote, setFlagNote] = useState('');
+  const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
 
-  // New manual claim modal
+  // Modals
+  const [editingClaim, setEditingClaim] = useState<ClaimRecord | null>(null);
   const [showNewClaimModal, setShowNewClaimModal] = useState(false);
   const [newClaimText, setNewClaimText] = useState('');
   const [newSelectedEvidenceId, setNewSelectedEvidenceId] = useState('');
@@ -75,8 +80,11 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
 
   if (!activePaper) {
     return (
-      <div className="max-w-3xl mx-auto py-20 text-center text-[#786A61]">
-        Please ingest a scientific paper to inspect its claim ledger.
+      <div className="max-w-2xl mx-auto py-20 px-4 text-center space-y-2">
+        <h2 className="font-serif text-[24px] text-[#252E29]">No document selected</h2>
+        <p className="text-[13.5px] text-[#627067]">
+          Upload a PDF, import a PubMed/DOI link, or load a sample fixture in Paper Intake to review claims.
+        </p>
       </div>
     );
   }
@@ -84,16 +92,13 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
   const paperPassages = passages.filter((p) => p.paper_id === activePaper.paper_id);
   const paperClaims = claims.filter((c) => c.paper_id === activePaper.paper_id);
 
-  // Re-run validation engine deterministically
   const validatedClaims = paperClaims.map((claim) => {
     const { findings, calculatedStatus } = runValidationEngine(claim, paperPassages, paperClaims);
     let resolvedStatus: ClaimRecord['review_status'] = claim.review_status;
     if (claim.review_status === 'HUMAN_APPROVED') {
-      if (findings.some((f) => f.severity === 'BLOCKER')) {
-        resolvedStatus = 'BLOCKED';
-      } else {
-        resolvedStatus = 'HUMAN_APPROVED';
-      }
+      resolvedStatus = findings.some((f) => f.severity === 'BLOCKER')
+        ? 'BLOCKED'
+        : 'HUMAN_APPROVED';
     } else if (claim.review_status === 'FLAGGED' || claim.review_status === 'REJECTED') {
       resolvedStatus = claim.review_status;
     } else {
@@ -107,16 +112,14 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
   });
 
   const filteredClaims = validatedClaims.filter((claim) => {
-    // In ALL filter, exclude REJECTED claims from the active review view
-    if (statusFilter === 'ALL' && claim.review_status === 'REJECTED') {
-      return false;
-    }
+    if (statusFilter === 'ALL' && claim.review_status === 'REJECTED') return false;
     const matchesFilter = statusFilter === 'ALL' || claim.review_status === statusFilter;
+    const q = searchQuery.toLowerCase();
     const matchesSearch =
-      searchQuery === '' ||
-      claim.claim_text.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      claim.exact_supporting_quote.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      claim.population.toLowerCase().includes(searchQuery.toLowerCase());
+      !q ||
+      claim.claim_text.toLowerCase().includes(q) ||
+      claim.exact_supporting_quote.toLowerCase().includes(q) ||
+      claim.population.toLowerCase().includes(q);
     return matchesFilter && matchesSearch;
   });
 
@@ -137,18 +140,20 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
 
   const handleSelectClaimRecord = (claim: ClaimRecord) => {
     setInternalSelectedClaimId(claim.claim_id);
+    setShowFlagForm(false);
+    setConfirmRejectId(null);
     if (onSelectClaim) onSelectClaim(claim);
   };
 
-  // Server-side AI Claim Drafting
-  const handleDraftClaimsViaGemini = async () => {
+  const handleDraftClaims = async () => {
     if (paperPassages.length === 0) {
-      alert('No readable extracted passages found for this paper.');
+      setAiError('No extracted passages found for this document yet.');
       return;
     }
 
     setIsGeneratingAiClaims(true);
     setAiError(null);
+    setAuditSummary(null);
 
     try {
       const response = await authenticatedApiFetch('/api/generate-claims', {
@@ -165,32 +170,27 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
           })),
         }),
       });
-
       const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to extract claims.');
-      }
+      if (!response.ok) throw new Error(data.error || 'Could not draft claims.');
 
-      if (data.claims && Array.isArray(data.claims)) {
+      if (Array.isArray(data.claims)) {
         for (const claim of data.claims) {
           onAddClaim(claim);
         }
-        setAuditSummary(`Successfully extracted ${data.claims.length} structured clinical claims.`);
-        setTimeout(() => setAuditSummary(null), 5000);
+        setAuditSummary(`Drafted ${data.claims.length} unapproved claim${data.claims.length === 1 ? '' : 's'} for human review.`);
       }
     } catch (err: any) {
-      console.error(err);
-      setAiError(err.message || 'AI claim generation encountered an error.');
+      setAiError(err.message || 'Claim drafting is unavailable right now.');
     } finally {
       setIsGeneratingAiClaims(false);
     }
   };
 
-  // Full Clinical Auto-Audit with Gemini
-  const handleAutoAuditClaimsViaGemini = async () => {
+  const handleAutoAuditAll = async () => {
     if (paperClaims.length === 0) return;
     setIsAuditingClaims(true);
     setAiError(null);
+    setAuditSummary(null);
 
     try {
       const response = await authenticatedApiFetch('/api/audit-claims', {
@@ -202,33 +202,28 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
           passages: paperPassages,
         }),
       });
-
       const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to auto-audit claims.');
-      }
+      if (!response.ok) throw new Error(data.error || 'Audit failed.');
 
-      if (data.audited_claims && Array.isArray(data.audited_claims)) {
+      if (Array.isArray(data.audited_claims)) {
         for (const audited of data.audited_claims) {
           onUpdateClaim(audited, false);
         }
         setAuditSummary(
-          `AI review complete: checked ${data.audited_claims.length} claims against source text. Final approval remains with your human reviewer.`
+          data.warning ||
+            `Checked ${data.audited_claims.length} claims against source text. Human approval is still required.`
         );
-        setTimeout(() => setAuditSummary(null), 6000);
       }
     } catch (err: any) {
-      console.error(err);
-      setAiError(err.message || 'Auto-audit encountered an error.');
+      setAiError(err.message || 'Audit encountered an error.');
     } finally {
       setIsAuditingClaims(false);
     }
   };
 
-  const handleAuditSingleClaimViaGemini = async (claim: ClaimRecord) => {
+  const handleAuditSingleClaim = async (claim: ClaimRecord) => {
     setIsAuditingClaims(true);
     setAiError(null);
-
     try {
       const response = await authenticatedApiFetch('/api/audit-claims', {
         method: 'POST',
@@ -239,121 +234,96 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
           passages: paperPassages,
         }),
       });
-
       const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to audit claim.');
-      }
-
-      if (data.audited_claims && data.audited_claims[0]) {
+      if (!response.ok) throw new Error(data.error || 'Audit failed.');
+      if (data.audited_claims?.[0]) {
         onUpdateClaim(data.audited_claims[0], false);
+        setAuditSummary(data.warning || 'Claim audited. Review the updated status and note.');
       }
     } catch (err: any) {
-      console.error(err);
-      setAiError(err.message || 'Failed to audit single claim.');
+      setAiError(err.message || 'Could not audit this claim.');
     } finally {
       setIsAuditingClaims(false);
     }
   };
 
-  // Human Review Actions
   const handleApprove = (claim: ClaimRecord) => {
     const hasBlockers = claim.validation_findings?.some((f) => f.severity === 'BLOCKER');
     if (hasBlockers) {
-      alert('Cannot approve claim: It contains blocking validation errors that must be resolved first.');
+      setAiError('Cannot approve this claim until blocking validation issues are resolved.');
       return;
     }
-
-    const updated: ClaimRecord = {
-      ...claim,
-      review_status: 'HUMAN_APPROVED',
-      approved_version: {
-        claim_text: claim.claim_text,
-        approved_at: new Date().toISOString(),
-        approved_by: 'Editorial Research Reviewer',
+    setAiError(null);
+    onUpdateClaim(
+      {
+        ...claim,
+        review_status: 'HUMAN_APPROVED',
+        approved_version: {
+          claim_text: claim.claim_text,
+          approved_at: new Date().toISOString(),
+          approved_by: 'Human Reviewer',
+        },
+        updated_at: new Date().toISOString(),
       },
-      updated_at: new Date().toISOString(),
-    };
-    onUpdateClaim(updated, false);
-  };
-
-  const handleFlag = (claim: ClaimRecord, note: string) => {
-    const wasApproved = claim.review_status === 'HUMAN_APPROVED';
-    const updated: ClaimRecord = {
-      ...claim,
-      review_status: 'FLAGGED',
-      reviewer_note: note,
-      updated_at: new Date().toISOString(),
-    };
-    onUpdateClaim(updated, wasApproved);
-    setAuditSummary('Claim flagged with caveat note & isolated from active generation.');
-    setTimeout(() => setAuditSummary(null), 5000);
-
-    // Select next pending claim if available
-    const remainingPending = validatedClaims.filter(
-      (c) => c.claim_id !== claim.claim_id && c.review_status === 'READY_FOR_HUMAN_REVIEW'
+      false
     );
-    if (remainingPending.length > 0) {
-      handleSelectClaimRecord(remainingPending[0]);
-    }
-
-    if (onResumeContentGeneration) {
-      onResumeContentGeneration();
-    }
   };
 
-  const handleReject = (claim: ClaimRecord) => {
-    if (confirm(`Reject and remove "${claim.claim_text.substring(0, 45)}..." from the editorial pipeline?`)) {
-      if (onDeleteClaim) {
-        onDeleteClaim(claim.claim_id);
-      } else {
-        const updated: ClaimRecord = {
-          ...claim,
-          review_status: 'REJECTED',
-          updated_at: new Date().toISOString(),
-        };
-        onUpdateClaim(updated, claim.review_status === 'HUMAN_APPROVED');
-      }
-      setAuditSummary('Claim rejected & removed from editorial pipeline.');
-      setTimeout(() => setAuditSummary(null), 5000);
+  const handleFlagSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeClaim) return;
+    const wasApproved = activeClaim.review_status === 'HUMAN_APPROVED';
+    onUpdateClaim(
+      {
+        ...activeClaim,
+        review_status: 'FLAGGED',
+        reviewer_note: flagNote.trim() || 'Flagged for caveat or source review.',
+        updated_at: new Date().toISOString(),
+      },
+      wasApproved
+    );
+    setShowFlagForm(false);
+    setAuditSummary('Claim flagged and isolated from content generation.');
+    const remainingPending = validatedClaims.filter(
+      (c) => c.claim_id !== activeClaim.claim_id && c.review_status === 'READY_FOR_HUMAN_REVIEW'
+    );
+    if (remainingPending[0]) handleSelectClaimRecord(remainingPending[0]);
+    onResumeContentGeneration?.();
+  };
 
-      // Select next available claim
-      const remaining = validatedClaims.filter(
-        (c) => c.claim_id !== claim.claim_id && c.review_status !== 'REJECTED'
+  const handleConfirmReject = (claim: ClaimRecord) => {
+    if (onDeleteClaim) {
+      onDeleteClaim(claim.claim_id);
+    } else {
+      onUpdateClaim(
+        { ...claim, review_status: 'REJECTED', updated_at: new Date().toISOString() },
+        claim.review_status === 'HUMAN_APPROVED'
       );
-      if (remaining.length > 0) {
-        handleSelectClaimRecord(remaining[0]);
-      } else {
-        setInternalSelectedClaimId(null);
-      }
-
-      if (onResumeContentGeneration) {
-        onResumeContentGeneration();
-      }
     }
+    setConfirmRejectId(null);
+    setAuditSummary('Claim removed from the review ledger.');
+    const remaining = validatedClaims.filter(
+      (c) => c.claim_id !== claim.claim_id && c.review_status !== 'REJECTED'
+    );
+    if (remaining[0]) handleSelectClaimRecord(remaining[0]);
+    else setInternalSelectedClaimId(null);
+    onResumeContentGeneration?.();
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingClaim) return;
-
     const wasApproved = editingClaim.review_status === 'HUMAN_APPROVED';
-    const updated: ClaimRecord = {
-      ...editingClaim,
-      updated_at: new Date().toISOString(),
-    };
-
-    onUpdateClaim(updated, wasApproved);
+    onUpdateClaim({ ...editingClaim, updated_at: new Date().toISOString() }, wasApproved);
     setEditingClaim(null);
   };
 
   const handleCreateManualClaim = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClaimText.trim() || !newSelectedEvidenceId) {
-      alert('Claim statement and linked evidence passage are required.');
+      setAiError('Select a linked passage and enter a claim statement.');
       return;
     }
-
     const newClaim: ClaimRecord = {
       claim_id: `claim_${activePaper.paper_id}_manual_${Date.now().toString(36)}`,
       paper_id: activePaper.paper_id,
@@ -367,13 +337,12 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
       outcome: 'NOT REPORTED',
       numbers_and_units: newNumbers.trim() || 'NOT REPORTED',
       limitations: newLimitations.trim() || 'NOT REPORTED',
-      certainty_notes: 'Formulated manually from verbatim passage.',
+      certainty_notes: 'Drafted manually from verbatim passage.',
       risk_flags: [],
       review_status: 'READY_FOR_HUMAN_REVIEW',
       reviewer_note: 'Manually drafted claim.',
       updated_at: new Date().toISOString(),
     };
-
     onAddClaim(newClaim);
     setShowNewClaimModal(false);
     setNewClaimText('');
@@ -381,84 +350,74 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
     handleSelectClaimRecord(newClaim);
   };
 
+  const statusTone = (status: ClaimRecord['review_status']) => {
+    if (status === 'HUMAN_APPROVED') return 'text-[#24483C] bg-[#EDF3EE]';
+    if (status === 'FLAGGED') return 'text-[#8D5338] bg-[#FAF2EC]';
+    if (status === 'BLOCKED' || status === 'REJECTED') return 'text-[#9B2C2C] bg-[#FDF0EE]';
+    return 'text-[#4F5D55] bg-[#F2F5F1]';
+  };
+
   return (
-    <div className="max-w-[1500px] mx-auto p-4 sm:p-6 space-y-6">
-      {/* 01. Desk Action Header & Filter Bar */}
-      <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs rounded-xs">
-        {/* Left: Metrics & Status */}
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 bg-[#661414] text-[#F5EBDF] text-[10px] font-mono font-bold uppercase rounded-xs">
-              STAGE 02
-            </span>
-            <h2 className="font-serif font-bold text-lg text-[#351D1D] tracking-tight">
-              Human Review Gate (12-Rule Clinical Audit)
-            </h2>
-          </div>
-          <p className="text-xs text-[#786A61] leading-relaxed">
-            Deterministic rule engine checks verbatim quotes, study design, and sample sizes before content generation.
+    <div className="max-w-[1440px] mx-auto p-4 sm:p-6 space-y-6">
+      {/* Header */}
+      <div className="bg-white border border-[#E3E9E3] rounded-xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-serif text-[26px] leading-tight text-[#252E29]">
+            Claim Review Ledger
+          </h1>
+          <p className="text-[13px] text-[#627067]">
+            12-rule deterministic checks validate verbatim quotes, numbers, and caveats. Only a human reviewer can approve claims for publishing.
           </p>
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] pt-1">
-            <span className="text-[#416C49] font-semibold bg-[#416C49]/15 px-2 py-0.5 rounded-xs">
-              ✓ {approvedCount} Human Approved
+          <div className="flex flex-wrap items-center gap-2 text-[12.5px] pt-1 tabular-nums">
+            <span className="text-[#24483C] font-medium">{approvedCount} approved</span>
+            <span className="text-[#CBD4CB]">·</span>
+            <span className="text-[#8D5338] font-medium">{flaggedCount} flagged</span>
+            <span className="text-[#CBD4CB]">·</span>
+            <span className={blockedCount > 0 ? 'text-[#9B2C2C] font-medium' : 'text-[#627067]'}>
+              {blockedCount} blocked
             </span>
-            <span className="text-[#C04E2A] font-semibold bg-[#C04E2A]/15 px-2 py-0.5 rounded-xs">
-              ⚠ {flaggedCount} Flagged
-            </span>
-            {blockedCount > 0 && (
-              <span className="text-[#661414] font-semibold bg-[#661414]/15 px-2 py-0.5 rounded-xs">
-                ✕ {blockedCount} Blocked
-              </span>
-            )}
-            <span className="text-[#786A61] font-mono">
-              ({validatedClaims.length} Claims Total)
-            </span>
+            <span className="text-[#CBD4CB]">·</span>
+            <span className="text-[#627067]">{validatedClaims.length} total</span>
           </div>
         </div>
 
-        {/* Right: Controls */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
           <button
+            type="button"
             onClick={() => setShowNewClaimModal(true)}
-            className="px-3 py-1.5 bg-[#FFFDF9] hover:bg-[#F8F2EB] text-[#351D1D] border border-[#E6CBBD] rounded-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-3 py-1.5 bg-white hover:bg-[#F7F8F5] text-[#252E29] border border-[#DCE4DD] rounded-lg font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-[#661414]" />
-            <span>Formulate Claim</span>
+            <Plus className="w-3.5 h-3.5 text-[#24483C]" />
+            New claim
           </button>
 
           <button
-            onClick={handleDraftClaimsViaGemini}
+            type="button"
+            onClick={handleDraftClaims}
             disabled={isGeneratingAiClaims}
-            className="px-3.5 py-1.5 bg-[#FFFDF9] hover:bg-[#F8F2EB] disabled:opacity-50 text-[#351D1D] border border-[#E6CBBD] rounded-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-3.5 py-1.5 bg-white hover:bg-[#F7F8F5] disabled:opacity-50 text-[#252E29] border border-[#DCE4DD] rounded-lg font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
-            {isGeneratingAiClaims ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C04E2A]" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5 text-[#C04E2A]" />
-            )}
-            <span>{isGeneratingAiClaims ? 'Extracting...' : 'Extract Claims (AI Draft)'}</span>
+            {isGeneratingAiClaims ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#24483C]" />}
+            {isGeneratingAiClaims ? 'Drafting…' : 'Draft claims (AI)'}
           </button>
 
           <button
-            onClick={handleAutoAuditClaimsViaGemini}
+            type="button"
+            onClick={handleAutoAuditAll}
             disabled={isAuditingClaims || paperClaims.length === 0}
-            className="px-4 py-1.5 bg-[#661414] hover:bg-[#501010] disabled:opacity-50 text-[#FFFDF9] rounded-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
-            title="Cross-reference all claims against source passages with Gemini Flash and auto-approve verified claims"
+            className="px-3.5 py-1.5 bg-[#24483C] hover:bg-[#1B372E] disabled:opacity-50 text-white rounded-lg font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
-            {isAuditingClaims ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C04E2A]" />
-            ) : (
-              <ShieldCheck className="w-3.5 h-3.5 text-[#C04E2A]" />
-            )}
-            <span>{isAuditingClaims ? 'Auditing...' : 'Auto-Audit All (Gemini Flash)'}</span>
+            {isAuditingClaims ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+            {isAuditingClaims ? 'Auditing…' : 'Audit all claims'}
           </button>
 
           {approvedCount > 0 && (
             <button
+              type="button"
               onClick={onNavigateToStudio}
-              className="px-3.5 py-1.5 bg-[#416C49] hover:bg-[#325438] text-[#FFFDF9] rounded-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+              className="px-3.5 py-1.5 bg-[#FAFBF9] hover:bg-[#EDF3EE] border border-[#DCE4DD] text-[#24483C] rounded-lg font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <span>Content Studio</span>
+              Content Studio
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
@@ -466,69 +425,71 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
       </div>
 
       {auditSummary && (
-        <div className="p-3.5 bg-[#416C49]/15 border border-[#416C49]/30 text-[#416C49] text-xs flex items-center justify-between gap-2 rounded-xs animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#416C49]" />
-            <span>{auditSummary}</span>
-          </div>
-          <button
-            onClick={() => setAuditSummary(null)}
-            className="text-[11px] font-mono hover:text-[#351D1D] cursor-pointer font-bold"
-          >
-            ✕
+        <div className="p-3.5 bg-[#EDF3EE] border border-[#C9D8CC] text-[#24483C] text-[13px] flex items-center justify-between gap-2 rounded-lg" role="status">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {auditSummary}
+          </span>
+          <button type="button" onClick={() => setAuditSummary(null)} className="p-0.5 cursor-pointer" aria-label="Dismiss">
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {aiError && (
-        <div className="p-3.5 bg-[#661414]/10 border border-[#661414]/30 text-[#661414] text-xs rounded-xs flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{aiError}</span>
+        <div className="p-3.5 bg-[#FDF0EE] border border-[#EBCBC6] text-[#9B2C2C] text-[13px] rounded-lg flex items-center justify-between gap-2" role="alert">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {aiError}
+          </span>
+          <button type="button" onClick={() => setAiError(null)} className="p-0.5 cursor-pointer" aria-label="Dismiss">
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      {/* 02. Two-Column Review Layout: Left Claims List, Right Interactive Verification Deck */}
+      {/* Main Split View */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Claims Ledger Table (7 Cols) */}
-        <div className="lg:col-span-7 bg-[#FFFDF9] border border-[#E6CBBD] rounded-xs flex flex-col shadow-xs overflow-hidden">
-          {/* Filter and Search Sub-bar */}
-          <div className="p-3 border-b border-[#E6CBBD] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-[#FAF6F0]">
+        {/* Left List */}
+        <div className="lg:col-span-7 bg-white border border-[#E3E9E3] rounded-xl flex flex-col overflow-hidden">
+          <div className="p-3.5 border-b border-[#E3E9E3] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-[#FAFBF9]">
             <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-[#786A61] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#627067] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search claims, populations, quotes..."
-                className="w-full bg-[#FFFDF9] border border-[#E6CBBD] text-xs py-1.5 pl-8 pr-3 text-[#351D1D] placeholder-[#786A61] rounded-xs focus:outline-hidden focus:border-[#661414]"
+                placeholder="Search claims, populations, quotes…"
+                className="w-full h-9 bg-white border border-[#DCE4DD] text-[13px] pl-9 pr-3 text-[#252E29] placeholder:text-[#86928A] rounded-lg focus:outline-none focus:border-[#24483C]"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-1 text-[11px] font-mono">
-              {['ALL', 'READY_FOR_HUMAN_REVIEW', 'HUMAN_APPROVED', 'FLAGGED', 'BLOCKED', 'REJECTED'].map((status) => (
+            <div className="flex flex-wrap items-center gap-1 text-[12px]">
+              {[
+                { key: 'ALL', label: 'All' },
+                { key: 'READY_FOR_HUMAN_REVIEW', label: 'Pending' },
+                { key: 'HUMAN_APPROVED', label: 'Approved' },
+                { key: 'FLAGGED', label: 'Flagged' },
+                { key: 'BLOCKED', label: 'Blocked' },
+                { key: 'REJECTED', label: 'Rejected' },
+              ].map((item) => (
                 <button
-                  key={status}
-                  onClick={() => setStatusFilter(status)}
-                  className={`px-2.5 py-1 rounded-xs transition-colors cursor-pointer ${
-                    statusFilter === status
-                      ? 'bg-[#661414] text-[#FFFDF9] font-semibold shadow-xs'
-                      : 'text-[#786A61] hover:text-[#351D1D] hover:bg-[#F8F2EB]'
+                  key={item.key}
+                  type="button"
+                  onClick={() => setStatusFilter(item.key)}
+                  className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                    statusFilter === item.key
+                      ? 'bg-[#24483C] text-white font-medium'
+                      : 'text-[#627067] hover:text-[#252E29] hover:bg-[#EDF1EC]'
                   }`}
                 >
-                  {status === 'READY_FOR_HUMAN_REVIEW'
-                    ? 'Pending'
-                    : status === 'HUMAN_APPROVED'
-                    ? 'Approved'
-                    : status === 'REJECTED'
-                    ? 'Rejected'
-                    : status}
+                  {item.label}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Claims List Rows */}
-          <div className="divide-y divide-[#E6CBBD] max-h-[750px] overflow-y-auto">
+          <div className="divide-y divide-[#E3E9E3] max-h-[740px] overflow-y-auto">
             {filteredClaims.length > 0 ? (
               filteredClaims.map((claim) => {
                 const isSelected = activeClaim?.claim_id === claim.claim_id;
@@ -536,342 +497,305 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
                 const hasFlags = claim.validation_findings?.some((f) => f.severity === 'FLAG');
 
                 return (
-                  <div
+                  <button
                     key={claim.claim_id}
+                    type="button"
                     onClick={() => handleSelectClaimRecord(claim)}
-                    className={`p-4 transition-colors cursor-pointer text-xs space-y-2 ${
-                      isSelected
-                        ? 'bg-[#FAF6F0] border-l-3 border-[#661414]'
-                        : 'hover:bg-[#FAF6F0]/50'
+                    className={`w-full text-left p-4 transition-colors cursor-pointer space-y-2 ${
+                      isSelected ? 'bg-[#EDF3EE]/50' : 'hover:bg-[#FAFBF9]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`text-[9px] font-mono px-1.5 py-0.2 rounded-xs font-semibold ${
-                            claim.review_status === 'HUMAN_APPROVED'
-                              ? 'bg-[#416C49]/15 text-[#416C49]'
-                              : claim.review_status === 'FLAGGED'
-                              ? 'bg-[#C04E2A]/15 text-[#C04E2A]'
-                              : claim.review_status === 'BLOCKED'
-                              ? 'bg-[#661414]/15 text-[#661414]'
-                              : 'bg-[#E6CBBD]/60 text-[#351D1D]'
-                          }`}
-                        >
-                          {claim.review_status.replace(/_/g, ' ')}
-                        </span>
-                        <span className="text-[10px] font-mono text-[#786A61]">
-                          ID: {claim.claim_id.substring(0, 16)}...
-                        </span>
-                      </div>
-
-                      <span className="text-[10px] font-mono text-[#786A61]">
-                        {claim.study_design}
+                    <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                      <span className={`px-2 py-0.5 rounded font-medium ${statusTone(claim.review_status)}`}>
+                        {claim.review_status.replace(/_/g, ' ')}
                       </span>
+                      <span className="text-[#627067]">{claim.study_design}</span>
                     </div>
 
-                    <p className="font-serif text-sm font-semibold text-[#351D1D] leading-snug">
+                    <p className="font-serif text-[15.5px] leading-snug text-[#252E29]">
                       {claim.claim_text}
                     </p>
 
-                    <div className="flex items-center justify-between text-[11px] text-[#786A61]">
-                      <span className="truncate max-w-[260px]">
-                        Pop: {claim.population}
-                      </span>
-
+                    <div className="flex items-center justify-between text-[12px] text-[#627067]">
+                      <span className="truncate max-w-[280px]">{claim.population}</span>
                       {hasBlockers ? (
-                        <span className="text-[#661414] font-mono text-[10px] flex items-center gap-1 font-semibold">
-                          <XCircle className="w-3 h-3" /> Blocker Detected
+                        <span className="text-[#9B2C2C] inline-flex items-center gap-1 font-medium">
+                          <XCircle className="w-3.5 h-3.5" /> Blocker
                         </span>
                       ) : hasFlags ? (
-                        <span className="text-[#C04E2A] font-mono text-[10px] flex items-center gap-1 font-semibold">
-                          <AlertTriangle className="w-3 h-3" /> Flagged Finding
+                        <span className="text-[#8D5338] inline-flex items-center gap-1 font-medium">
+                          <AlertTriangle className="w-3.5 h-3.5" /> Flagged
                         </span>
                       ) : (
-                        <span className="text-[#416C49] font-mono text-[10px] flex items-center gap-1">
-                          <Check className="w-3 h-3" /> Verified
+                        <span className="text-[#24483C] inline-flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5" /> Valid
                         </span>
                       )}
                     </div>
-                  </div>
+                  </button>
                 );
               })
             ) : (
-              <div className="p-8 text-center text-[#786A61]">
-                No claims match the selected filter.
+              <div className="p-10 text-center text-[13px] text-[#627067]">
+                No claims match this filter.
               </div>
             )}
           </div>
         </div>
 
-        {/* Right Column: Detailed Evidence Verification Deck (5 Cols) */}
-        <div className="lg:col-span-5 bg-[#FFFDF9] border border-[#E6CBBD] rounded-xs p-5 space-y-4 sticky top-20 shadow-xs">
+        {/* Right Detail Deck */}
+        <div className="lg:col-span-5 bg-white border border-[#E3E9E3] rounded-xl p-5 space-y-5 sticky top-20">
           {activeClaim ? (
             <>
-              {/* Header: Title and Status */}
-              <div className="flex items-center justify-between border-b border-[#E6CBBD] pb-3">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-bold">
-                  EVIDENCE VERIFICATION DECK
-                </span>
-                <span
-                  className={`text-[10px] font-mono px-2 py-0.5 rounded-xs font-semibold ${
-                    activeClaim.review_status === 'HUMAN_APPROVED'
-                      ? 'bg-[#416C49]/15 text-[#416C49]'
-                      : activeClaim.review_status === 'FLAGGED'
-                      ? 'bg-[#C04E2A]/15 text-[#C04E2A]'
-                      : activeClaim.review_status === 'BLOCKED'
-                      ? 'bg-[#661414]/15 text-[#661414]'
-                      : 'bg-[#E6CBBD]/60 text-[#351D1D]'
-                  }`}
-                >
+              <div className="flex items-center justify-between border-b border-[#E3E9E3] pb-3">
+                <span className="text-[12px] font-semibold text-[#252E29]">Verification detail</span>
+                <span className={`text-[11.5px] px-2 py-0.5 rounded font-medium ${statusTone(activeClaim.review_status)}`}>
                   {activeClaim.review_status.replace(/_/g, ' ')}
                 </span>
               </div>
 
-              {/* Claim Statement */}
-              <div className="space-y-1">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-                  ACTIVE CLAIM STATEMENT
-                </span>
-                <div className="p-3 bg-[#F8F2EB] border-l-3 border-[#661414] font-serif text-sm font-semibold text-[#351D1D] leading-snug rounded-r-xs">
+              <div className="space-y-1.5">
+                <span className="text-[11.5px] font-medium text-[#627067] block">Claim statement</span>
+                <p className="font-serif text-[17px] leading-snug text-[#252E29] p-3.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg">
                   {activeClaim.claim_text}
-                </div>
+                </p>
               </div>
 
-              {/* Verbatim Supporting Passage */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold flex items-center gap-1">
-                    <Quote className="w-3 h-3 text-[#C04E2A]" />
-                    VERBATIM SOURCE EVIDENCE
+                <div className="flex items-center justify-between text-[11.5px] text-[#627067]">
+                  <span className="font-medium inline-flex items-center gap-1">
+                    <Quote className="w-3.5 h-3.5 text-[#24483C]" />
+                    Source quote
                   </span>
                   {linkedPassage && (
                     <button
+                      type="button"
                       onClick={() => onViewSourcePassage(linkedPassage.evidence_id)}
-                      className="text-[10px] font-mono text-[#661414] hover:underline flex items-center gap-0.5 cursor-pointer font-medium"
+                      className="text-[#24483C] hover:underline inline-flex items-center gap-1 cursor-pointer font-medium"
                     >
-                      <span>p. {linkedPassage.pdf_page_index} ({linkedPassage.section})</span>
-                      <ExternalLink className="w-2.5 h-2.5" />
+                      p. {linkedPassage.pdf_page_index} · {linkedPassage.section}
+                      <ExternalLink className="w-3 h-3" />
                     </button>
                   )}
                 </div>
+                <blockquote className="p-3 bg-[#FAFBF9] border border-[#E3E9E3] rounded-lg font-serif text-[13px] italic text-[#37423B] leading-relaxed">
+                  “{activeClaim.exact_supporting_quote || linkedPassage?.verbatim_text || 'No verbatim quote found.'}”
+                </blockquote>
+              </div>
 
-                <div className="p-3 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs font-serif text-xs italic text-[#351D1D] leading-relaxed">
-                  "{activeClaim.exact_supporting_quote || linkedPassage?.verbatim_text || 'No verbatim quote found.'}"
+              <div className="grid grid-cols-2 gap-2.5 text-[12px] border-t border-[#E3E9E3] pt-4">
+                <div className="p-2.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg">
+                  <span className="text-[11px] text-[#627067] block">Population</span>
+                  <span className="font-medium text-[#252E29] block mt-0.5">{activeClaim.population}</span>
+                </div>
+                <div className="p-2.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg">
+                  <span className="text-[11px] text-[#627067] block">Study design</span>
+                  <span className="font-medium text-[#252E29] block mt-0.5">{activeClaim.study_design}</span>
                 </div>
               </div>
 
-              {/* Methodology Matrix */}
-              <div className="border-t border-[#E6CBBD] pt-3 grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2 border border-[#E6CBBD] bg-[#F8F2EB] rounded-xs">
-                  <span className="text-[9px] font-mono uppercase text-[#786A61] block">Cohort / Population</span>
-                  <span className="font-medium text-[#351D1D] block mt-0.5">{activeClaim.population}</span>
-                </div>
-                <div className="p-2 border border-[#E6CBBD] bg-[#F8F2EB] rounded-xs">
-                  <span className="text-[9px] font-mono uppercase text-[#786A61] block">Study Design</span>
-                  <span className="font-medium text-[#351D1D] block mt-0.5">{activeClaim.study_design}</span>
-                </div>
-              </div>
-
-              {/* Deterministic Validation Engine Findings */}
-              <div className="border-t border-[#E6CBBD] pt-3 space-y-2">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-                  12-RULE VALIDATION STATUS
-                </span>
-
+              <div className="border-t border-[#E3E9E3] pt-4 space-y-2">
+                <span className="text-[11.5px] font-medium text-[#627067] block">12-rule validation</span>
                 {activeClaim.validation_findings && activeClaim.validation_findings.length > 0 ? (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {activeClaim.validation_findings.map((f, i) => (
                       <div
                         key={i}
-                        className={`p-2.5 text-xs rounded-xs border space-y-1 ${
+                        className={`p-2.5 text-[12px] rounded-lg border space-y-0.5 ${
                           f.severity === 'BLOCKER'
-                            ? 'bg-[#661414]/5 border-[#661414]/30 text-[#661414]'
-                            : 'bg-[#C04E2A]/5 border-[#C04E2A]/30 text-[#C04E2A]'
+                            ? 'bg-[#FDF0EE] border-[#EBCBC6] text-[#9B2C2C]'
+                            : 'bg-[#FAF2EC] border-[#EBD5C6] text-[#8D5338]'
                         }`}
                       >
-                        <div className="flex items-center justify-between font-mono text-[9px] font-bold uppercase">
+                        <div className="flex items-center justify-between font-mono text-[10.5px]">
                           <span>{f.rule_id}</span>
                           <span>{f.severity}</span>
                         </div>
-                        <p className="text-[#391E1D] font-medium leading-snug">{f.reason}</p>
-                        <p className="text-[10px] font-mono text-[#786A61]">
-                          Fix: {f.recommended_action}
-                        </p>
+                        <p className="text-[#252E29] font-medium">{f.reason}</p>
+                        <p className="text-[11px] text-[#627067]">{f.recommended_action}</p>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="p-2.5 bg-[#416C49]/10 border border-[#416C49]/30 text-[#416C49] text-xs flex items-center gap-2 font-medium rounded-xs">
+                  <div className="p-2.5 bg-[#EDF3EE] border border-[#C9D8CC] text-[#24483C] text-[12px] flex items-center gap-2 font-medium rounded-lg">
                     <Check className="w-3.5 h-3.5" />
-                    <span>All deterministic checks passed cleanly.</span>
+                    All deterministic checks passed
                   </div>
                 )}
               </div>
 
-              {/* Human Editorial Decision Bar */}
-              <div className="border-t border-[#E6CBBD] pt-3 space-y-2">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-                  REVIEWER DECISION
-                </span>
+              {/* Decision Controls */}
+              <div className="border-t border-[#E3E9E3] pt-4 space-y-2">
+                {activeClaim.review_status !== 'HUMAN_APPROVED' && (
+                  <button
+                    type="button"
+                    onClick={() => handleApprove(activeClaim)}
+                    className="w-full py-2.5 px-3 text-[13px] font-medium bg-[#24483C] hover:bg-[#1B372E] text-white rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    Approve claim (human sign-off)
+                  </button>
+                )}
 
-                <div className="flex flex-col gap-2">
-                  {activeClaim.review_status !== 'HUMAN_APPROVED' && (
+                <div className="grid grid-cols-3 gap-2 text-[12px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFlagNote(activeClaim.reviewer_note || '');
+                      setShowFlagForm((v) => !v);
+                    }}
+                    className="py-1.5 px-2 bg-white hover:bg-[#FAF2EC] border border-[#DCE4DD] text-[#8D5338] font-medium inline-flex items-center justify-center gap-1 cursor-pointer rounded-lg"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    Flag
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingClaim(activeClaim)}
+                    className="py-1.5 px-2 bg-white hover:bg-[#F7F8F5] border border-[#DCE4DD] text-[#252E29] font-medium inline-flex items-center justify-center gap-1 cursor-pointer rounded-lg"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 text-[#627067]" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRejectId(activeClaim.claim_id)}
+                    className="py-1.5 px-2 bg-white hover:bg-[#FDF0EE] border border-[#DCE4DD] text-[#9B2C2C] font-medium inline-flex items-center justify-center gap-1 cursor-pointer rounded-lg"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Reject
+                  </button>
+                </div>
+
+                {confirmRejectId === activeClaim.claim_id && (
+                  <div className="p-3 bg-[#FDF0EE] border border-[#EBCBC6] rounded-lg flex items-center justify-between gap-2 text-[12px]">
+                    <span className="text-[#9B2C2C]">Remove this claim?</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmReject(activeClaim)}
+                        className="px-2.5 py-1 bg-[#9B2C2C] text-white font-medium rounded-md cursor-pointer"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRejectId(null)}
+                        className="px-2 py-1 text-[#627067] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {showFlagForm && (
+                  <form onSubmit={handleFlagSubmit} className="space-y-2 pt-1">
+                    <textarea
+                      rows={2}
+                      value={flagNote}
+                      onChange={(e) => setFlagNote(e.target.value)}
+                      placeholder="Reviewer flag note or required caveat…"
+                      className="w-full px-3 py-2 text-[12.5px] rounded-lg border border-[#DCE4DD] bg-[#FAFBF9] focus:outline-none focus:border-[#24483C]"
+                      autoFocus
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => setShowFlagForm(false)} className="px-2.5 py-1 text-[12px] text-[#627067] cursor-pointer">
+                        Cancel
+                      </button>
+                      <button type="submit" className="px-3 py-1 text-[12px] font-medium bg-[#C47B5A] text-white rounded-lg cursor-pointer">
+                        Save flag
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleAuditSingleClaim(activeClaim)}
+                    disabled={isAuditingClaims}
+                    className="py-1.5 px-2.5 text-[12px] font-medium bg-white hover:bg-[#F7F8F5] border border-[#DCE4DD] text-[#252E29] rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {isAuditingClaims ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#24483C]" />}
+                    Audit draft
+                  </button>
+                  {onNavigateToVerify && (
                     <button
-                      onClick={() => handleApprove(activeClaim)}
-                      className="w-full py-2.5 px-3 text-xs font-semibold bg-[#416C49] hover:bg-[#34583b] text-[#FFFDF9] rounded-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                      type="button"
+                      onClick={() => onNavigateToVerify(activeClaim.claim_text)}
+                      className="py-1.5 px-2.5 text-[12px] font-medium bg-[#FAFBF9] hover:bg-[#EDF3EE] border border-[#DCE4DD] text-[#24483C] rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Sign Off & Approve Claim (Doctor Verified)</span>
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Verify live
                     </button>
                   )}
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      onClick={() => {
-                        const note = prompt(
-                          'Enter reviewer flag note:',
-                          activeClaim.reviewer_note || ''
-                        );
-                        if (note !== null) handleFlag(activeClaim, note);
-                      }}
-                      className="py-1.5 px-2 bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-[#C04E2A] text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors rounded-xs"
-                    >
-                      <AlertTriangle className="w-3 h-3" />
-                      <span>Flag</span>
-                    </button>
-
-                    <button
-                      onClick={() => setEditingClaim(activeClaim)}
-                      className="py-1.5 px-2 bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-[#351D1D] text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors rounded-xs"
-                    >
-                      <Edit3 className="w-3 h-3 text-[#786A61]" />
-                      <span>Edit</span>
-                    </button>
-
-                    <button
-                      onClick={() => handleReject(activeClaim)}
-                      className="py-1.5 px-2 bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-[#661414] text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors rounded-xs"
-                    >
-                      <X className="w-3 h-3" />
-                      <span>Reject</span>
-                    </button>
-                  </div>
-
-                  <button
-                    onClick={() => handleAuditSingleClaimViaGemini(activeClaim)}
-                    disabled={isAuditingClaims}
-                    className="w-full py-2 px-3 text-xs font-semibold bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-[#661414] rounded-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
-                    title="Audit this individual claim with Gemini Flash against verbatim source passages"
-                  >
-                    {isAuditingClaims ? (
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C04E2A]" />
-                    ) : (
-                      <Sparkles className="w-3.5 h-3.5 text-[#C04E2A]" />
-                    )}
-                    <span>Audit This Claim (Gemini Flash)</span>
-                  </button>
                 </div>
               </div>
             </>
           ) : (
-            <div className="p-8 text-center text-[#786A61]">
-              Select a claim to inspect evidence.
+            <div className="p-8 text-center text-[13px] text-[#627067]">
+              Select a claim to inspect its evidence and validation findings.
             </div>
           )}
         </div>
       </div>
 
-      {/* 03. Edit Claim Statement Modal */}
+      {/* Edit Modal */}
       {editingClaim && (
-        <div className="fixed inset-0 z-50 bg-[#351D1D]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#FFFDF9] border border-[#E6CBBD] max-w-lg w-full p-6 space-y-4 shadow-xl rounded-xs animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-[#E6CBBD] pb-3">
-              <h3 className="font-serif font-bold text-base text-[#351D1D]">
-                Edit Claim Statement
-              </h3>
-              <button
-                onClick={() => setEditingClaim(null)}
-                className="text-[#786A61] hover:text-[#351D1D] p-1 cursor-pointer"
-              >
+        <div className="fixed inset-0 z-50 bg-[#1B221E]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-[#E3E9E3] max-w-lg w-full p-6 space-y-4 rounded-xl shadow-lg">
+            <div className="flex items-center justify-between border-b border-[#E3E9E3] pb-3">
+              <h3 className="font-serif text-[20px] text-[#252E29]">Edit claim</h3>
+              <button type="button" onClick={() => setEditingClaim(null)} className="text-[#627067] p-1 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
+            <form onSubmit={handleSaveEdit} className="space-y-3.5 text-[13px]">
               <div className="space-y-1">
-                <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                  Claim Text
-                </label>
+                <label className="text-[12px] font-medium text-[#37423B]">Claim statement</label>
                 <textarea
                   value={editingClaim.claim_text}
-                  onChange={(e) =>
-                    setEditingClaim({ ...editingClaim, claim_text: e.target.value })
-                  }
+                  onChange={(e) => setEditingClaim({ ...editingClaim, claim_text: e.target.value })}
                   rows={3}
-                  className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414] leading-relaxed"
+                  className="w-full px-3 py-2 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#24483C]"
                 />
               </div>
-
               <div className="space-y-1">
-                <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                  Exact Supporting Quote
-                </label>
+                <label className="text-[12px] font-medium text-[#37423B]">Exact supporting quote</label>
                 <textarea
                   value={editingClaim.exact_supporting_quote}
-                  onChange={(e) =>
-                    setEditingClaim({
-                      ...editingClaim,
-                      exact_supporting_quote: e.target.value,
-                    })
-                  }
+                  onChange={(e) => setEditingClaim({ ...editingClaim, exact_supporting_quote: e.target.value })}
                   rows={2}
-                  className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414] italic font-serif"
+                  className="w-full px-3 py-2 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg font-serif italic focus:outline-none focus:border-[#24483C]"
                 />
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                    Population
-                  </label>
+                  <label className="text-[12px] font-medium text-[#37423B]">Population</label>
                   <input
                     type="text"
                     value={editingClaim.population}
-                    onChange={(e) =>
-                      setEditingClaim({ ...editingClaim, population: e.target.value })
-                    }
-                    className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414]"
+                    onChange={(e) => setEditingClaim({ ...editingClaim, population: e.target.value })}
+                    className="w-full h-9 px-3 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#24483C]"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                    Study Design
-                  </label>
+                  <label className="text-[12px] font-medium text-[#37423B]">Study design</label>
                   <input
                     type="text"
                     value={editingClaim.study_design}
-                    onChange={(e) =>
-                      setEditingClaim({ ...editingClaim, study_design: e.target.value })
-                    }
-                    className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414]"
+                    onChange={(e) => setEditingClaim({ ...editingClaim, study_design: e.target.value })}
+                    className="w-full h-9 px-3 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#24483C]"
                   />
                 </div>
               </div>
-
-              <div className="pt-3 flex justify-end gap-2 border-t border-[#E6CBBD]">
-                <button
-                  type="button"
-                  onClick={() => setEditingClaim(null)}
-                  className="px-3.5 py-1.5 border border-[#E6CBBD] hover:bg-[#F8F2EB] text-xs font-medium cursor-pointer rounded-xs"
-                >
+              <div className="pt-3 flex justify-end gap-2 border-t border-[#E3E9E3]">
+                <button type="button" onClick={() => setEditingClaim(null)} className="px-3.5 py-1.5 border border-[#DCE4DD] rounded-lg cursor-pointer">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold cursor-pointer rounded-xs shadow-xs"
-                >
-                  Save & Re-validate
+                <button type="submit" className="px-4 py-1.5 bg-[#24483C] hover:bg-[#1B372E] text-white font-medium rounded-lg cursor-pointer">
+                  Save & re-validate
                 </button>
               </div>
             </form>
@@ -879,87 +803,80 @@ export const ClaimLedger: React.FC<ClaimLedgerProps> = ({
         </div>
       )}
 
-      {/* 04. Formulate Manual Claim Modal */}
+      {/* New Claim Modal */}
       {showNewClaimModal && (
-        <div className="fixed inset-0 z-50 bg-[#351D1D]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#FFFDF9] border border-[#E6CBBD] max-w-lg w-full p-6 space-y-4 shadow-xl rounded-xs animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-[#E6CBBD] pb-3">
-              <h3 className="font-serif font-bold text-base text-[#351D1D]">
-                Formulate New Factual Claim
-              </h3>
-              <button
-                onClick={() => setShowNewClaimModal(false)}
-                className="text-[#786A61] hover:text-[#351D1D] p-1 cursor-pointer"
-              >
+        <div className="fixed inset-0 z-50 bg-[#1B221E]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-[#E3E9E3] max-w-lg w-full p-6 space-y-4 rounded-xl shadow-lg max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E3E9E3] pb-3">
+              <h3 className="font-serif text-[20px] text-[#252E29]">New claim</h3>
+              <button type="button" onClick={() => setShowNewClaimModal(false)} className="text-[#627067] p-1 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <form onSubmit={handleCreateManualClaim} className="space-y-4 text-xs">
+            <form onSubmit={handleCreateManualClaim} className="space-y-3 text-[13px]">
               <div className="space-y-1">
-                <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                  Source Evidence Passage
-                </label>
+                <label className="text-[12px] font-medium text-[#37423B]">Linked source passage</label>
                 <select
                   value={newSelectedEvidenceId}
                   onChange={(e) => {
                     setNewSelectedEvidenceId(e.target.value);
-                    const selected = paperPassages.find((p) => p.evidence_id === e.target.value);
-                    if (selected) {
-                      setNewQuote(selected.verbatim_text.substring(0, 180));
-                    }
+                    const p = paperPassages.find((item) => item.evidence_id === e.target.value);
+                    if (p) setNewQuote(p.verbatim_text.substring(0, 220));
                   }}
-                  className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414]"
+                  className="w-full h-9 px-3 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#24483C]"
                   required
                 >
-                  <option value="">Select source passage...</option>
+                  <option value="">Select passage…</option>
                   {paperPassages.map((p) => (
                     <option key={p.evidence_id} value={p.evidence_id}>
-                      Page {p.pdf_page_index} ({p.section}): {p.verbatim_text.substring(0, 50)}...
+                      Page {p.pdf_page_index} ({p.section}): {p.verbatim_text.substring(0, 50)}…
                     </option>
                   ))}
                 </select>
               </div>
-
               <div className="space-y-1">
-                <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                  Factual Health Claim Statement
-                </label>
+                <label className="text-[12px] font-medium text-[#37423B]">Claim statement</label>
                 <textarea
                   value={newClaimText}
                   onChange={(e) => setNewClaimText(e.target.value)}
-                  placeholder="e.g. In resistance-trained young men, 14 days of supplementation was associated with a 28% lower CK..."
-                  rows={3}
-                  className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414] leading-relaxed"
+                  rows={2}
+                  className="w-full px-3 py-2 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#24483C]"
                   required
                 />
               </div>
-
               <div className="space-y-1">
-                <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                  Verbatim Source Quote
-                </label>
+                <label className="text-[12px] font-medium text-[#37423B]">Verbatim quote</label>
                 <textarea
                   value={newQuote}
                   onChange={(e) => setNewQuote(e.target.value)}
                   rows={2}
-                  className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414] italic font-serif"
+                  className="w-full px-3 py-2 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg font-serif italic focus:outline-none focus:border-[#24483C]"
                 />
               </div>
-
-              <div className="pt-3 flex justify-end gap-2 border-t border-[#E6CBBD]">
-                <button
-                  type="button"
-                  onClick={() => setShowNewClaimModal(false)}
-                  className="px-3.5 py-1.5 border border-[#E6CBBD] hover:bg-[#F8F2EB] text-xs font-medium cursor-pointer rounded-xs"
-                >
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[12px] font-medium text-[#37423B]">Population</label>
+                  <input type="text" value={newPopulation} onChange={(e) => setNewPopulation(e.target.value)} className="w-full h-9 px-3 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[12px] font-medium text-[#37423B]">Study design</label>
+                  <input type="text" value={newStudyDesign} onChange={(e) => setNewStudyDesign(e.target.value)} className="w-full h-9 px-3 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[12px] font-medium text-[#37423B]">Numbers & units</label>
+                  <input type="text" value={newNumbers} onChange={(e) => setNewNumbers(e.target.value)} className="w-full h-9 px-3 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[12px] font-medium text-[#37423B]">Limitations</label>
+                  <input type="text" value={newLimitations} onChange={(e) => setNewLimitations(e.target.value)} className="w-full h-9 px-3 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg" />
+                </div>
+              </div>
+              <div className="pt-3 flex justify-end gap-2 border-t border-[#E3E9E3]">
+                <button type="button" onClick={() => setShowNewClaimModal(false)} className="px-3.5 py-1.5 border border-[#DCE4DD] rounded-lg cursor-pointer">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold cursor-pointer rounded-xs shadow-xs"
-                >
-                  Create & Run Validation
+                <button type="submit" className="px-4 py-1.5 bg-[#24483C] hover:bg-[#1B372E] text-white font-medium rounded-lg cursor-pointer">
+                  Create & validate
                 </button>
               </div>
             </form>

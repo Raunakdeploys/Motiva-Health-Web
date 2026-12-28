@@ -1,69 +1,134 @@
-import { generateText, Output } from 'ai';
-import { gateway } from '@ai-sdk/gateway';
-import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
+import {
+  extractJsonFromText,
+  isGeminiConfigured,
+  getActiveModelName,
+  runGeminiInteraction,
+} from './geminiClient.ts';
 
-const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENAI_API_KEY || '';
-const geminiModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
-const gatewayModel = 'google/gemini-3.8-flash';
-const genai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const hasGatewayKey = Boolean(process.env.AI_GATEWAY_API_KEY);
+export const researchAiProvider = isGeminiConfigured()
+  ? `Google Gemini (${getActiveModelName()})`
+  : hasGatewayKey
+  ? 'Vercel AI Gateway'
+  : 'Deterministic literature retrieval (no AI key configured)';
 
-export const researchAiProvider = genai ? `Google Gemini (${geminiModel})` : `Vercel AI Gateway (${gatewayModel})`;
-
-/** Structured JSON generation through Gemini (server key) or AI Gateway. Throws when unavailable. */
-export async function generateJson<T>(schema: z.ZodType<T>, prompt: string, timeoutMs = 90_000): Promise<T> {
-  if (genai) {
-    const response = await genai.models.generateContent({
-      model: geminiModel,
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      config: { responseMimeType: 'application/json', responseJsonSchema: z.toJSONSchema(schema), temperature: 0.1, abortSignal: AbortSignal.timeout(timeoutMs) },
-    });
-    return schema.parse(JSON.parse(response.text || '{}'));
-  }
-  const result = await generateText({
-    model: gateway(gatewayModel),
-    prompt,
-    output: Output.object({ schema }),
-    temperature: 0.1,
-    abortSignal: AbortSignal.timeout(timeoutMs),
-  });
-  return result.output as T;
+export function isResearchAiAvailable(): boolean {
+  return isGeminiConfigured() || hasGatewayKey;
 }
 
-export interface WebHit { url: string; title: string }
+/** Structured JSON generation via Gemini Interactions API (default free-tier gemini-helium). */
+export async function generateJson<T>(
+  schema: z.ZodType<T>,
+  prompt: string,
+  timeoutMs = 90_000
+): Promise<T> {
+  if (isGeminiConfigured()) {
+    const jsonSchema = z.toJSONSchema(schema);
+    const { text } = await runGeminiInteraction({
+      input: prompt,
+      responseFormat: jsonSchema,
+      generationConfig: { temperature: 0.1 },
+      timeoutMs,
+    });
+    return schema.parse(extractJsonFromText(text));
+  }
+
+  if (hasGatewayKey) {
+    const { generateText, Output } = await import('ai');
+    const { gateway } = await import('@ai-sdk/gateway');
+    const result = await generateText({
+      model: gateway('google/gemini-2.5-flash'),
+      prompt,
+      output: Output.object({ schema }),
+      temperature: 0.1,
+      abortSignal: AbortSignal.timeout(timeoutMs),
+    });
+    return result.output as T;
+  }
+
+  throw new Error('GEMINI_API_KEY is not configured on the server.');
+}
+
+export interface WebHit {
+  url: string;
+  title: string;
+}
 
 /**
- * Live web discovery. Gemini uses Google Search grounding; AI Gateway uses Parallel search.
+ * Live web discovery via Gemini Interactions API Google Search grounding.
  * Only URLs/titles are returned — content is fetched and verified separately.
  */
-export async function webSearch(objective: string, queries: string[], domains: string[]): Promise<WebHit[]> {
-  if (genai) {
-    const response = await genai.models.generateContent({
-      model: geminiModel,
-      contents: [{ role: 'user', parts: [{ text: `${objective}\nSearch queries: ${queries.join('; ')}\nPrefer: ${domains.join(', ')}. List the most relevant peer-reviewed papers, systematic reviews, meta-analyses and WHO documents.` }] }],
-      config: { tools: [{ googleSearch: {} }], abortSignal: AbortSignal.timeout(45_000) },
-    });
-    const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-    const hits: WebHit[] = [];
-    for (const chunk of chunks.slice(0, 10)) {
-      const uri = chunk.web?.uri;
-      if (!uri) continue;
-      let resolved = uri;
-      try {
-        const head = await fetch(uri, { redirect: 'manual', signal: AbortSignal.timeout(8_000) });
-        resolved = head.headers.get('location') || uri;
-      } catch { /* keep redirect uri */ }
-      hits.push({ url: resolved, title: chunk.web?.title || '' });
-    }
-    return hits;
+export async function webSearch(
+  objective: string,
+  queries: string[],
+  domains: string[]
+): Promise<WebHit[]> {
+  if (!isGeminiConfigured() && !hasGatewayKey) {
+    return [];
   }
+
+  if (isGeminiConfigured()) {
+    const { raw, text } = await runGeminiInteraction({
+      input: `${objective}\nSearch queries: ${queries.join('; ')}\nPrefer: ${domains.join(', ')}. List the most relevant peer-reviewed papers, systematic reviews, meta-analyses, and WHO documents with their URLs.`,
+      tools: [{ type: 'google_search' }],
+      timeoutMs: 45_000,
+    });
+
+    const hits: WebHit[] = [];
+    const seen = new Set<string>();
+    const addHit = (url: string, title = '') => {
+      if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) return;
+      seen.add(url);
+      hits.push({ url, title });
+    };
+
+    // Inspect Google Search grounding annotations/outputs if present
+    const outputs = Array.isArray(raw?.outputs) ? raw.outputs : [];
+    for (const out of outputs) {
+      if (Array.isArray(out?.annotations)) {
+        for (const ann of out.annotations) {
+          if (ann?.url) addHit(ann.url, ann.title || '');
+        }
+      }
+      if (Array.isArray(out?.result)) {
+        for (const item of out.result) {
+          if (item?.url) addHit(item.url, item.title || '');
+        }
+      }
+    }
+
+    // Fallback: extract explicit HTTPS URLs from returned text
+    const urlMatches = text.match(/https?:\/\/[^\s)>"'\]]+/g) || [];
+    for (const url of urlMatches) {
+      addHit(url.replace(/[.,;]+$/, ''), '');
+      if (hits.length >= 10) break;
+    }
+
+    return hits.slice(0, 10);
+  }
+
+  // Optional Vercel AI Gateway fallback
+  const { generateText } = await import('ai');
+  const { gateway } = await import('@ai-sdk/gateway');
   const result = await generateText({
-    model: gateway(gatewayModel),
-    tools: { search: gateway.tools.parallelSearch({ mode: 'basic', maxResults: 10, sourcePolicy: { includeDomains: domains } }) },
+    model: gateway('google/gemini-2.5-flash'),
+    tools: {
+      search: gateway.tools.parallelSearch({
+        mode: 'basic',
+        maxResults: 10,
+        sourcePolicy: { includeDomains: domains },
+      }),
+    },
     toolChoice: { type: 'tool', toolName: 'search' },
     prompt: `${objective}\nSearch queries: ${queries.join('; ')}`,
     abortSignal: AbortSignal.timeout(60_000),
   });
-  const outputs = result.steps.flatMap((s) => s.content).filter((c: any) => c.type === 'tool-result').map((c: any) => c.output);
-  return outputs.flatMap((o: any) => (o?.results || []).map((r: any) => ({ url: r.url, title: r.title || '' })));
+  const outputs = result.steps
+    .flatMap((s) => s.content)
+    .filter((c: any) => c.type === 'tool-result')
+    .map((c: any) => c.output);
+  return outputs.flatMap((o: any) =>
+    (o?.results || []).map((r: any) => ({ url: r.url, title: r.title || '' }))
+  );
 }

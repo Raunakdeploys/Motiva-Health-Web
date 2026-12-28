@@ -7,10 +7,10 @@ import {
 import { gateway } from '@ai-sdk/gateway';
 
 export const AI_MODELS = {
-  text: 'google/gemini-3.8-flash',
-  image: 'google/gemini-nano-banana-2.1',
-  imageEdit: 'google/gemini-3.1-flash-image-preview',
-  video: 'google/veo-3.1-lite-generate-001',
+  text: 'google/gemini-2.5-flash',
+  image: 'google/gemini-2.5-flash-image',
+  imageEdit: 'google/gemini-2.5-flash-image',
+  video: 'google/veo-2.0-generate-001',
 } as const;
 
 type LegacyPart = {

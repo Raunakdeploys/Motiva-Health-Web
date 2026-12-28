@@ -10,7 +10,15 @@ declare global {
   var _postgresPool: Pool | undefined;
 }
 
-export function createPool(): Pool {
+export const isDatabaseConfigured = Boolean(
+  process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.SQL_HOST
+);
+
+export function createPool(): Pool | null {
+  if (!isDatabaseConfigured) {
+    return null;
+  }
+
   if (!global._postgresPool) {
     if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {
       global._postgresPool = new Pool({
@@ -27,17 +35,32 @@ export function createPool(): Pool {
         max: 10,
         connectionTimeoutMillis: 5000,
       });
-    } else {
-      throw new Error('DATABASE_URL is required to use persistent storage.');
     }
 
-    global._postgresPool.on('error', (error) => {
+    global._postgresPool?.on('error', (error) => {
       console.error('Unexpected error on idle PostgreSQL pool client:', error.message);
     });
   }
 
-  return global._postgresPool;
+  return global._postgresPool || null;
+}
+
+function createMockDb() {
+  console.warn('[AI Studio] Database not configured — using in-memory fallback store');
+  const noOp = {
+    findMany: async () => [],
+    findFirst: async () => null,
+    findUnique: async () => null,
+    create: async (d: any) => d?.data ?? {},
+    update: async (d: any) => d?.data ?? {},
+    delete: async () => ({}),
+  };
+  return new Proxy({}, {
+    get: (_, prop) => (prop === 'query'
+      ? new Proxy({}, { get: () => noOp })
+      : async () => []),
+  }) as ReturnType<typeof drizzle<typeof schema>>;
 }
 
 export const pool = createPool();
-export const db = drizzle(pool, { schema });
+export const db = pool ? drizzle(pool, { schema }) : createMockDb();

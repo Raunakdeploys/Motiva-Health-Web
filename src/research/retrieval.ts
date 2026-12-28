@@ -1,19 +1,38 @@
 import type { EvidenceType, ExternalSource, SearchLogEntry, SourceProvider } from './types.ts';
 import { cleanDoi, decodeXmlEntities, findDois, stripHtml, titleSimilarity, tokenize, jaccard, truncate } from './text.ts';
 
-const UA = 'SteerHealthResearchAnalyst/1.0 (mailto:research@steerhealth.app)';
+import { assertSafeExternalUrl, RESEARCH_USER_AGENT } from './http.ts';
+
+const UA = RESEARCH_USER_AGENT;
 const MAX_BODY_BYTES = 2_000_000;
 
 type Draft = Omit<ExternalSource, 'id' | 'relevance' | 'isNewerThanDocument'>;
 
-/** Fetch with timeout and a hard response-size cap to stay inside Render's 512 MB budget. */
+/** Fetch with timeout, safe public-host redirect validation, and a hard response-size cap. */
 export async function boundedFetch(url: string, init: RequestInit = {}, timeoutMs = 15_000): Promise<{ ok: boolean; status: number; text: string; url: string; headers: Headers }> {
-  const response = await fetch(url, {
-    ...init,
-    headers: { 'User-Agent': UA, Accept: '*/*', ...(init.headers || {}) },
-    signal: AbortSignal.timeout(timeoutMs),
-    redirect: init.redirect ?? 'follow',
-  });
+  let currentUrl = assertSafeExternalUrl(url).toString();
+  let response: Response | null = null;
+  const maxRedirects = init.redirect === 'manual' ? 0 : 4;
+
+  for (let hops = 0; hops <= maxRedirects; hops++) {
+    const validated = assertSafeExternalUrl(currentUrl);
+    response = await fetch(validated.toString(), {
+      ...init,
+      headers: { 'User-Agent': UA, Accept: '*/*', ...(init.headers || {}) },
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: 'manual',
+    });
+    if (maxRedirects > 0 && [301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location');
+      if (!location) break;
+      currentUrl = new URL(location, validated).toString();
+      continue;
+    }
+    break;
+  }
+
+  if (!response) throw new Error('No response from upstream host.');
+
   const reader = response.body?.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -26,7 +45,7 @@ export async function boundedFetch(url: string, init: RequestInit = {}, timeoutM
       chunks.push(value);
     }
   }
-  return { ok: response.ok, status: response.status, text: Buffer.concat(chunks).toString('utf8'), url: response.url, headers: response.headers };
+  return { ok: response.ok, status: response.status, text: Buffer.concat(chunks).toString('utf8'), url: currentUrl, headers: response.headers };
 }
 
 /** Serialises requests per host (NCBI allows ~3/s without a key) and retries once on 429/503. */
@@ -110,7 +129,7 @@ export async function fetchPubMedRecords(ids: string[]): Promise<Draft[]> {
       year, publicationDate: year ? String(year) : '',
       doi: doiMatch ? cleanDoi(doiMatch[1]) : '', pmid, pmcid: pmcMatch?.[1] || '',
       url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`,
-      contentOrigin: abstract.length > 80 ? 'abstract' : 'metadata_only',
+      contentOrigin: (abstract.length > 80 ? 'abstract' : 'metadata_only') as Draft['contentOrigin'],
       evidenceType: classifyEvidence(pubTypes, title), publicationTypes: pubTypes,
       providers: ['pubmed'] as SourceProvider[], citedByCount: null,
     };

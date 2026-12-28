@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   PaperRecord,
   EvidencePassage,
@@ -20,9 +20,7 @@ import {
   ExternalLink,
   Plus,
   RefreshCw,
-  Sparkles,
   ArrowRight,
-  ShieldCheck,
   PanelRightClose,
   PanelRightOpen,
   History,
@@ -30,7 +28,8 @@ import {
   ChevronDown,
   Check,
   X,
-  BookOpen,
+  ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 
 interface InvestigationDeskProps {
@@ -43,6 +42,7 @@ interface InvestigationDeskProps {
   onUpdateClaim: (claim: ClaimRecord, wasApprovedEdited: boolean) => void;
   onAddClaim: (claim: ClaimRecord) => void;
   onNavigateToStudio: () => void;
+  onNavigateToVerify?: (query: string) => void;
   initialSelectedClaimId?: string | null;
   initialSelectedEvidenceId?: string | null;
 }
@@ -57,6 +57,7 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
   onUpdateClaim,
   onAddClaim,
   onNavigateToStudio,
+  onNavigateToVerify,
   initialSelectedClaimId,
   initialSelectedEvidenceId,
 }) => {
@@ -69,31 +70,44 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [isAuditing, setIsAuditing] = useState(false);
   const [mobileTab, setMobileTab] = useState<'source' | 'claim' | 'inspector'>('claim');
+  const [notice, setNotice] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
 
-  // Edit modal
+  // Inline flag input state (replaces window.prompt)
+  const [showFlagForm, setShowFlagForm] = useState(false);
+  const [flagNote, setFlagNote] = useState('');
+
+  // Modals
   const [editingClaim, setEditingClaim] = useState<ClaimRecord | null>(null);
-
-  // New claim modal
   const [showNewClaimModal, setShowNewClaimModal] = useState(false);
   const [newClaimText, setNewClaimText] = useState('');
   const [newEvidenceId, setNewEvidenceId] = useState('');
   const [newQuote, setNewQuote] = useState('');
-
-  // Target page for SourceViewer
   const [targetPage, setTargetPage] = useState<number>(1);
 
-  if (!activePaper) {
-    return (
-      <div className="max-w-3xl mx-auto py-20 text-center text-[#786A61]">
-        Please ingest a scientific paper to enter the Investigation Desk.
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (initialSelectedClaimId) setSelectedClaimId(initialSelectedClaimId);
+  }, [initialSelectedClaimId]);
 
-  const paperPassages = passages.filter((p) => p.paper_id === activePaper.paper_id);
-  const paperClaims = claims.filter((c) => c.paper_id === activePaper.paper_id);
+  useEffect(() => {
+    if (initialSelectedEvidenceId) setSelectedPassageId(initialSelectedEvidenceId);
+  }, [initialSelectedEvidenceId]);
 
-  // Validated claims with explicit 12-rule results
+  useEffect(() => {
+    setShowFlagForm(false);
+    setNotice(null);
+  }, [activePaper?.paper_id, selectedClaimId]);
+
+  // All hooks placed unconditionally above early returns (Rules of Hooks)
+  const paperPassages = useMemo(
+    () => (activePaper ? passages.filter((p) => p.paper_id === activePaper.paper_id) : []),
+    [activePaper, passages]
+  );
+
+  const paperClaims = useMemo(
+    () => (activePaper ? claims.filter((c) => c.paper_id === activePaper.paper_id) : []),
+    [activePaper, claims]
+  );
+
   const validatedClaims = useMemo(() => {
     return paperClaims.map((claim) => {
       const { findings, checks, calculatedStatus } = runValidationEngine(
@@ -103,11 +117,9 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
       );
       let resolvedStatus: ClaimRecord['review_status'] = claim.review_status;
       if (claim.review_status === 'HUMAN_APPROVED') {
-        if (findings.some((f) => f.severity === 'BLOCKER')) {
-          resolvedStatus = 'BLOCKED';
-        } else {
-          resolvedStatus = 'HUMAN_APPROVED';
-        }
+        resolvedStatus = findings.some((f) => f.severity === 'BLOCKER')
+          ? 'BLOCKED'
+          : 'HUMAN_APPROVED';
       } else if (claim.review_status === 'FLAGGED' || claim.review_status === 'REJECTED') {
         resolvedStatus = claim.review_status;
       } else {
@@ -122,13 +134,11 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
     });
   }, [paperClaims, paperPassages]);
 
-  // Active claim selection
   const activeClaim =
     validatedClaims.find((c) => c.claim_id === selectedClaimId) ||
     validatedClaims[0] ||
     null;
 
-  // Active passage selection
   const activePassage =
     paperPassages.find((p) =>
       selectedPassageId
@@ -138,13 +148,11 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
     paperPassages[0] ||
     null;
 
-  // Supporting passages
   const supportingPassages = useMemo(() => {
     if (!activeClaim) return [];
     return paperPassages.filter((p) => activeClaim.evidence_ids.includes(p.evidence_id));
   }, [activeClaim, paperPassages]);
 
-  // Impact analysis report
   const impactReport = useMemo(() => {
     if (!activeClaim) return null;
     return analyzeClaimImpact(
@@ -158,14 +166,23 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
     );
   }, [activeClaim, carousel, staticPost, reel]);
 
+  if (!activePaper) {
+    return (
+      <div className="max-w-2xl mx-auto py-20 px-4 text-center space-y-2">
+        <h2 className="font-serif text-[24px] text-[#252E29]">No document selected</h2>
+        <p className="text-[13.5px] text-[#627067]">
+          Upload a PDF, import a PubMed/DOI link, or load a sample fixture in Paper Intake to open the Investigation Desk.
+        </p>
+      </div>
+    );
+  }
+
   const handleSelectClaim = (c: ClaimRecord) => {
     setSelectedClaimId(c.claim_id);
     if (c.evidence_ids && c.evidence_ids.length > 0) {
       setSelectedPassageId(c.evidence_ids[0]);
       const matched = paperPassages.find((p) => p.evidence_id === c.evidence_ids[0]);
-      if (matched) {
-        setTargetPage(matched.pdf_page_index);
-      }
+      if (matched) setTargetPage(matched.pdf_page_index);
     }
   };
 
@@ -174,146 +191,162 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
     setTargetPage(p.pdf_page_index);
   };
 
-  // Human Review Actions
   const handleApprove = (claim: ClaimRecord) => {
     const hasBlockers = claim.validation_findings?.some((f) => f.severity === 'BLOCKER');
     if (hasBlockers) {
-      alert('Cannot approve claim: It contains blocking validation errors that must be resolved first.');
+      setNotice({
+        kind: 'error',
+        text: 'Cannot approve this claim until blocking validation errors are resolved.',
+      });
       return;
     }
 
     const now = new Date().toISOString();
-    const historyEntry = {
-      id: `rev_${Date.now()}`,
-      timestamp: now,
-      action: 'APPROVE' as const,
-      reviewer: 'Lead Editorial Scientist',
-      previous_status: claim.review_status,
-      new_status: 'HUMAN_APPROVED' as const,
-      note: 'Verified against source evidence passages and methodology bounds.',
-    };
-
     const updated: ClaimRecord = {
       ...claim,
       review_status: 'HUMAN_APPROVED',
       approved_version: {
         claim_text: claim.claim_text,
         approved_at: now,
-        approved_by: 'Lead Editorial Scientist',
+        approved_by: 'Human Reviewer',
       },
-      review_history: [historyEntry, ...(claim.review_history || [])],
+      review_history: [
+        {
+          id: `rev_${Date.now()}`,
+          timestamp: now,
+          action: 'APPROVE',
+          reviewer: 'Human Reviewer',
+          previous_status: claim.review_status,
+          new_status: 'HUMAN_APPROVED',
+          note: 'Verified against source evidence passages.',
+        },
+        ...(claim.review_history || []),
+      ],
       updated_at: now,
     };
 
     onUpdateClaim(updated, false);
+    setNotice({ kind: 'info', text: 'Claim marked Human Approved for Content Studio.' });
   };
 
-  const handleAuditSingleClaimViaGemini = async (claim: ClaimRecord) => {
+  const handleAuditClaim = async (claim: ClaimRecord) => {
     setIsAuditing(true);
+    setNotice(null);
     try {
       const response = await authenticatedApiFetch('/api/audit-claims', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          paper_title: activePaper?.title || '',
+          paper_title: activePaper.title,
           claims: [claim],
-          passages,
+          passages: paperPassages,
         }),
       });
-
       const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to audit claim.');
-      }
+      if (!response.ok) throw new Error(data.error || 'Audit request failed.');
 
       if (data.audited_claims && data.audited_claims[0]) {
         onUpdateClaim(data.audited_claims[0], false);
+        setNotice({
+          kind: 'info',
+          text: data.warning || 'Audit recommendation saved. Human approval is still required.',
+        });
       }
     } catch (err: any) {
-      alert(err.message || 'Failed to audit claim with Gemini.');
+      setNotice({ kind: 'error', text: err.message || 'Could not run claim audit.' });
     } finally {
       setIsAuditing(false);
     }
   };
 
-  const handleFlag = (claim: ClaimRecord, note: string) => {
+  const handleFlagSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeClaim) return;
     const now = new Date().toISOString();
-    const historyEntry = {
-      id: `rev_${Date.now()}`,
-      timestamp: now,
-      action: 'FLAG' as const,
-      reviewer: 'Editorial Reviewer',
-      previous_status: claim.review_status,
-      new_status: 'FLAGGED' as const,
-      note: note || 'Flagged for source verification or caveat qualification.',
-    };
-
-    const updated: ClaimRecord = {
-      ...claim,
-      review_status: 'FLAGGED',
-      reviewer_note: note,
-      review_history: [historyEntry, ...(claim.review_history || [])],
-      updated_at: now,
-    };
-
-    onUpdateClaim(updated, claim.review_status === 'HUMAN_APPROVED');
+    const note = flagNote.trim() || 'Flagged for source verification or caveat qualification.';
+    onUpdateClaim(
+      {
+        ...activeClaim,
+        review_status: 'FLAGGED',
+        reviewer_note: note,
+        review_history: [
+          {
+            id: `rev_${Date.now()}`,
+            timestamp: now,
+            action: 'FLAG',
+            reviewer: 'Human Reviewer',
+            previous_status: activeClaim.review_status,
+            new_status: 'FLAGGED',
+            note,
+          },
+          ...(activeClaim.review_history || []),
+        ],
+        updated_at: now,
+      },
+      activeClaim.review_status === 'HUMAN_APPROVED'
+    );
+    setShowFlagForm(false);
+    setNotice({ kind: 'info', text: 'Claim flagged for revision.' });
   };
 
   const handleReject = (claim: ClaimRecord) => {
     const now = new Date().toISOString();
-    const historyEntry = {
-      id: `rev_${Date.now()}`,
-      timestamp: now,
-      action: 'REJECT' as const,
-      reviewer: 'Editorial Reviewer',
-      previous_status: claim.review_status,
-      new_status: 'REJECTED' as const,
-      note: 'Rejected from publication dataset.',
-    };
-
-    const updated: ClaimRecord = {
-      ...claim,
-      review_status: 'REJECTED',
-      review_history: [historyEntry, ...(claim.review_history || [])],
-      updated_at: now,
-    };
-
-    onUpdateClaim(updated, claim.review_status === 'HUMAN_APPROVED');
+    onUpdateClaim(
+      {
+        ...claim,
+        review_status: 'REJECTED',
+        review_history: [
+          {
+            id: `rev_${Date.now()}`,
+            timestamp: now,
+            action: 'REJECT',
+            reviewer: 'Human Reviewer',
+            previous_status: claim.review_status,
+            new_status: 'REJECTED',
+            note: 'Rejected from publication dataset.',
+          },
+          ...(claim.review_history || []),
+        ],
+        updated_at: now,
+      },
+      claim.review_status === 'HUMAN_APPROVED'
+    );
+    setNotice({ kind: 'info', text: 'Claim rejected.' });
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingClaim) return;
-
     const now = new Date().toISOString();
     const wasApproved = editingClaim.review_status === 'HUMAN_APPROVED';
-
-    const historyEntry = {
-      id: `rev_${Date.now()}`,
-      timestamp: now,
-      action: 'EDIT' as const,
-      reviewer: 'Editorial Scientist',
-      previous_status: editingClaim.review_status,
-      new_status: wasApproved ? 'READY_FOR_HUMAN_REVIEW' : editingClaim.review_status,
-      previous_claim_text: activeClaim?.claim_text,
-      note: 'Claim text or methodology amended. Triggered re-validation.',
-    };
-
-    const updated: ClaimRecord = {
-      ...editingClaim,
-      review_status: wasApproved ? 'READY_FOR_HUMAN_REVIEW' : editingClaim.review_status,
-      review_history: [historyEntry, ...(editingClaim.review_history || [])],
-      updated_at: now,
-    };
-
-    onUpdateClaim(updated, wasApproved);
+    onUpdateClaim(
+      {
+        ...editingClaim,
+        review_status: wasApproved ? 'READY_FOR_HUMAN_REVIEW' : editingClaim.review_status,
+        review_history: [
+          {
+            id: `rev_${Date.now()}`,
+            timestamp: now,
+            action: 'EDIT',
+            reviewer: 'Human Reviewer',
+            previous_status: editingClaim.review_status,
+            new_status: wasApproved ? 'READY_FOR_HUMAN_REVIEW' : editingClaim.review_status,
+            previous_claim_text: activeClaim?.claim_text,
+            note: 'Claim text amended; re-validation triggered.',
+          },
+          ...(editingClaim.review_history || []),
+        ],
+        updated_at: now,
+      },
+      wasApproved
+    );
     setEditingClaim(null);
   };
 
   const handleCreateManualClaim = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClaimText.trim() || !newEvidenceId) {
-      alert('Claim text and linked passage are required.');
+      setNotice({ kind: 'error', text: 'Select a source passage and enter a claim statement.' });
       return;
     }
 
@@ -331,19 +364,19 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
       outcome: 'NOT REPORTED',
       numbers_and_units: 'NOT REPORTED',
       limitations: 'NOT REPORTED',
-      certainty_notes: 'Drafted from source passage in Investigation Desk.',
+      certainty_notes: 'Drafted in Investigation Desk.',
       risk_flags: [],
       review_status: 'READY_FOR_HUMAN_REVIEW',
-      reviewer_note: 'Formulated in investigation desk.',
+      reviewer_note: 'Drafted from source passage.',
       review_history: [
         {
           id: `rev_init_${Date.now()}`,
           timestamp: now,
           action: 'RESET',
-          reviewer: 'Researcher',
+          reviewer: 'Reviewer',
           previous_status: 'DRAFT',
           new_status: 'READY_FOR_HUMAN_REVIEW',
-          note: 'Initial formulation.',
+          note: 'Initial claim created.',
         },
       ],
       updated_at: now,
@@ -356,111 +389,120 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
     handleSelectClaim(newClaim);
   };
 
+  const statusTone = (status: ClaimRecord['review_status']) => {
+    if (status === 'HUMAN_APPROVED') return 'text-[#24483C] bg-[#EDF3EE]';
+    if (status === 'FLAGGED') return 'text-[#8D5338] bg-[#FAF2EC]';
+    if (status === 'BLOCKED' || status === 'REJECTED') return 'text-[#9B2C2C] bg-[#FDF0EE]';
+    return 'text-[#4F5D55] bg-[#F2F5F1]';
+  };
+
   return (
-    <div className="max-w-[1600px] mx-auto p-3 sm:p-5 space-y-4">
-      {/* 01. Desk Subhead Bar */}
-      <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-xs shadow-xs">
-        <div className="flex items-center gap-3">
-          <div>
-            <h2 className="font-serif text-base sm:text-lg font-bold text-[#351D1D] tracking-tight">
-              Investigation Desk
-            </h2>
-            <div className="flex items-center gap-2 text-xs text-[#786A61] font-mono">
-              <span className="font-medium text-[#351D1D] truncate max-w-[280px]">
-                {activePaper.title}
-              </span>
-              <span>·</span>
-              <span>{paperPassages.length} passages</span>
-              <span>·</span>
-              <span>{paperClaims.length} claims</span>
-            </div>
+    <div className="max-w-[1560px] mx-auto p-3 sm:p-5 space-y-4">
+      {/* Header Bar */}
+      <div className="bg-white border border-[#E3E9E3] rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-serif text-[22px] leading-tight text-[#252E29]">
+            Investigation Desk
+          </h1>
+          <div className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-[#627067] mt-0.5">
+            <span className="truncate max-w-[360px] font-medium text-[#37423B]">
+              {activePaper.title}
+            </span>
+            <span>·</span>
+            <span className="tabular-nums">{paperPassages.length} passages</span>
+            <span>·</span>
+            <span className="tabular-nums">{paperClaims.length} claims</span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {/* Mobile view selector */}
-          <div className="flex lg:hidden items-center border border-[#E6CBBD] bg-[#FAF6F0] p-0.5 rounded-xs">
-            <button
-              onClick={() => setMobileTab('source')}
-              className={`px-2 py-1 text-xs font-medium rounded-xs transition-colors cursor-pointer ${
-                mobileTab === 'source' ? 'bg-[#FFFDF9] text-[#661414] font-bold shadow-xs' : 'text-[#786A61]'
-              }`}
-            >
-              Source
-            </button>
-            <button
-              onClick={() => setMobileTab('claim')}
-              className={`px-2 py-1 text-xs font-medium rounded-xs transition-colors cursor-pointer ${
-                mobileTab === 'claim' ? 'bg-[#FFFDF9] text-[#661414] font-bold shadow-xs' : 'text-[#786A61]'
-              }`}
-            >
-              Claim
-            </button>
-            <button
-              onClick={() => setMobileTab('inspector')}
-              className={`px-2 py-1 text-xs font-medium rounded-xs transition-colors cursor-pointer ${
-                mobileTab === 'inspector' ? 'bg-[#FFFDF9] text-[#661414] font-bold shadow-xs' : 'text-[#786A61]'
-              }`}
-            >
-              Inspector
-            </button>
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+          <div className="flex lg:hidden items-center border border-[#E3E9E3] bg-[#F7F8F5] p-0.5 rounded-lg">
+            {(['source', 'claim', 'inspector'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setMobileTab(tab)}
+                className={`px-2.5 py-1 capitalize font-medium rounded-md cursor-pointer ${
+                  mobileTab === tab ? 'bg-white text-[#24483C] border border-[#DCE4DD]' : 'text-[#627067]'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
           </div>
 
           <button
+            type="button"
             onClick={() => setShowNewClaimModal(true)}
-            className="px-3 py-1.5 bg-[#FFFDF9] hover:bg-[#F8F2EB] text-[#351D1D] border border-[#E6CBBD] rounded-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="px-3 py-1.5 bg-white hover:bg-[#F7F8F5] text-[#252E29] border border-[#DCE4DD] rounded-lg font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-[#661414]" />
-            <span>Formulate Claim</span>
+            <Plus className="w-3.5 h-3.5 text-[#24483C]" />
+            <span>New claim</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setIsInspectorOpen(!isInspectorOpen)}
-            className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-xs font-medium text-[#351D1D] rounded-xs cursor-pointer transition-colors"
-            title={isInspectorOpen ? 'Collapse Context Inspector' : 'Expand Context Inspector'}
+            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#F7F8F5] border border-[#DCE4DD] text-[#252E29] rounded-lg font-medium cursor-pointer"
           >
             {isInspectorOpen ? (
-              <PanelRightClose className="w-3.5 h-3.5 text-[#661414]" />
+              <PanelRightClose className="w-3.5 h-3.5 text-[#627067]" />
             ) : (
-              <PanelRightOpen className="w-3.5 h-3.5 text-[#786A61]" />
+              <PanelRightOpen className="w-3.5 h-3.5 text-[#627067]" />
             )}
-            <span>{isInspectorOpen ? 'Collapse Inspector' : 'Inspector'}</span>
+            <span>{isInspectorOpen ? 'Hide checks' : 'Show checks'}</span>
           </button>
         </div>
       </div>
 
-      {/* Downstream Impact Alert Banner */}
-      {impactReport && impactReport.has_impact && (
+      {notice && (
         <div
-          className={`p-3.5 border rounded-xs text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-            impactReport.affected_deliverables.some((d) => d.severity === 'HIGH_BLOCKER')
-              ? 'bg-[#661414]/10 border-[#661414]/30 text-[#661414]'
-              : 'bg-[#C04E2A]/10 border-[#C04E2A]/30 text-[#C04E2A]'
+          className={`p-3 rounded-lg border text-[13px] flex items-center justify-between gap-3 ${
+            notice.kind === 'error'
+              ? 'bg-[#FDF0EE] border-[#EBCBC6] text-[#9B2C2C]'
+              : 'bg-[#EDF3EE] border-[#C9D8CC] text-[#24483C]'
           }`}
+          role={notice.kind === 'error' ? 'alert' : 'status'}
         >
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span className="font-semibold">{impactReport.summary}</span>
-          </div>
-
+          <span className="flex items-center gap-2">
+            {notice.kind === 'error' ? (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            )}
+            {notice.text}
+          </span>
           <button
-            onClick={onNavigateToStudio}
-            className="px-3 py-1 bg-[#FFFDF9] border border-current text-xs font-semibold rounded-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap self-start sm:self-auto shadow-xs"
+            type="button"
+            onClick={() => setNotice(null)}
+            className="p-0.5 hover:opacity-70 cursor-pointer"
+            aria-label="Dismiss message"
           >
-            <span>Review Affected Deliverables</span>
-            <ArrowRight className="w-3 h-3" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* 02. Three-Pane Investigation Environment */}
+      {impactReport && impactReport.has_impact && (
+        <div className="p-3.5 bg-[#FAF2EC] border border-[#EBD5C6] rounded-xl text-[13px] text-[#8D5338] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span className="font-medium">{impactReport.summary}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onNavigateToStudio}
+            className="px-3 py-1 bg-white border border-[#EBD5C6] text-[#8D5338] text-[12px] font-medium rounded-lg inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+          >
+            Review deliverables
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Three-Pane Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Pane A: Source Viewer (5 Cols) */}
-        <div
-          className={`lg:col-span-5 h-[760px] ${
-            mobileTab === 'source' ? 'block' : 'hidden lg:block'
-          }`}
-        >
+        <div className={`lg:col-span-5 h-[740px] ${mobileTab === 'source' ? 'block' : 'hidden lg:block'}`}>
           <SourceViewer
             paper={activePaper}
             passages={paperPassages}
@@ -471,20 +513,15 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
           />
         </div>
 
-        {/* Pane B: Claim & Evidence Workspace */}
         <div
-          className={`${
-            isInspectorOpen ? 'lg:col-span-4' : 'lg:col-span-7'
-          } bg-[#FFFDF9] border border-[#E6CBBD] rounded-xs flex flex-col h-[760px] overflow-hidden shadow-xs ${
+          className={`${isInspectorOpen ? 'lg:col-span-4' : 'lg:col-span-7'} bg-white border border-[#E3E9E3] rounded-xl flex flex-col h-[740px] overflow-hidden ${
             mobileTab === 'claim' ? 'block' : 'hidden lg:flex'
           }`}
         >
-          {/* Claims Selector Header */}
-          <div className="p-3 bg-[#FAF6F0] border-b border-[#E6CBBD] flex items-center justify-between gap-2">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-bold">
-              CLAIMS ({validatedClaims.length})
+          <div className="px-4 py-3 bg-[#FAFBF9] border-b border-[#E3E9E3] flex items-center justify-between gap-2">
+            <span className="text-[12px] font-semibold text-[#252E29] tabular-nums">
+              Claims ({validatedClaims.length})
             </span>
-
             <div className="relative">
               <select
                 value={activeClaim?.claim_id || ''}
@@ -492,424 +529,366 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
                   const c = validatedClaims.find((item) => item.claim_id === e.target.value);
                   if (c) handleSelectClaim(c);
                 }}
-                className="bg-[#FFFDF9] border border-[#E6CBBD] text-[#351D1D] text-xs py-1 pl-2 pr-6 rounded-xs max-w-[240px] truncate focus:outline-hidden focus:border-[#661414] cursor-pointer appearance-none font-medium"
+                className="bg-white border border-[#DCE4DD] text-[#252E29] text-[12px] py-1.5 pl-2.5 pr-7 rounded-lg max-w-[230px] truncate focus:outline-none focus:border-[#24483C] cursor-pointer appearance-none font-medium"
               >
                 {validatedClaims.map((c, i) => (
                   <option key={c.claim_id} value={c.claim_id}>
-                    #{i + 1} [{c.review_status}]: {c.claim_text.substring(0, 36)}...
+                    #{i + 1} · {c.claim_text.substring(0, 34)}…
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-3 h-3 text-[#786A61] absolute right-2 top-2.5 pointer-events-none" />
+              <ChevronDown className="w-3.5 h-3.5 text-[#627067] absolute right-2 top-2 pointer-events-none" />
             </div>
           </div>
 
-          {/* Active Claim Detail Body */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 text-[13px]">
             {activeClaim ? (
               <>
-                {/* Status & Review Pill */}
-                <div className="flex items-center justify-between border-b border-[#E6CBBD] pb-2.5">
-                  <span
-                    className={`text-[9px] font-mono px-2 py-0.5 rounded-xs font-bold uppercase ${
-                      activeClaim.review_status === 'HUMAN_APPROVED'
-                        ? 'bg-[#416C49]/15 text-[#416C49]'
-                        : activeClaim.review_status === 'FLAGGED'
-                        ? 'bg-[#C04E2A]/15 text-[#C04E2A]'
-                        : activeClaim.review_status === 'BLOCKED'
-                        ? 'bg-[#661414]/15 text-[#661414]'
-                        : 'bg-[#E6CBBD]/60 text-[#351D1D]'
-                    }`}
-                  >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-[11.5px] font-medium px-2 py-0.5 rounded ${statusTone(activeClaim.review_status)}`}>
                     {activeClaim.review_status.replace(/_/g, ' ')}
                   </span>
-
-                  <span className="text-[10px] font-mono text-[#786A61]">
-                    ID: {activeClaim.claim_id.substring(0, 18)}...
+                  <span className="text-[11px] font-mono text-[#627067] truncate max-w-[160px]">
+                    {activeClaim.claim_id}
                   </span>
                 </div>
 
-                {/* Claim Statement */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold">
-                      CLAIM STATEMENT
-                    </span>
+                    <span className="text-[11.5px] font-medium text-[#627067]">Claim statement</span>
                     <button
+                      type="button"
                       onClick={() => setEditingClaim(activeClaim)}
-                      className="text-[10px] font-mono text-[#661414] hover:underline flex items-center gap-1 cursor-pointer font-semibold"
+                      className="text-[12px] text-[#24483C] hover:underline inline-flex items-center gap-1 cursor-pointer font-medium"
                     >
-                      <Edit3 className="w-3 h-3" />
-                      <span>Edit</span>
+                      <Edit3 className="w-3 h-3" /> Edit
                     </button>
                   </div>
-
-                  <div className="p-3 bg-[#F8F2EB] border-l-3 border-[#661414] font-serif text-sm font-semibold text-[#351D1D] leading-snug rounded-r-xs">
+                  <p className="font-serif text-[17px] leading-snug text-[#252E29] p-3.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg">
                     {activeClaim.claim_text}
-                  </div>
+                  </p>
                 </div>
 
-                {/* Supporting Source Passages */}
-                <div className="space-y-2 border-t border-[#E6CBBD] pt-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold flex items-center gap-1">
-                      <Quote className="w-3 h-3 text-[#C04E2A]" />
-                      SUPPORTING EVIDENCE ({supportingPassages.length})
+                <div className="space-y-2 border-t border-[#E3E9E3] pt-4">
+                  <div className="flex items-center justify-between text-[11.5px] text-[#627067]">
+                    <span className="font-medium inline-flex items-center gap-1">
+                      <Quote className="w-3.5 h-3.5 text-[#24483C]" />
+                      Supporting passages ({supportingPassages.length})
                     </span>
-                    <span className="text-[10px] font-mono text-[#786A61]">
-                      Click to highlight
-                    </span>
+                    <span>Click to locate</span>
                   </div>
-
                   {supportingPassages.length > 0 ? (
                     supportingPassages.map((p) => (
-                      <div
+                      <button
                         key={p.evidence_id}
+                        type="button"
                         onClick={() => handleSelectPassage(p)}
-                        className="p-3 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs cursor-pointer hover:border-[#661414] transition-colors space-y-1"
+                        className="w-full text-left p-3 bg-[#FAFBF9] border border-[#E3E9E3] rounded-lg cursor-pointer hover:border-[#24483C] transition-colors space-y-1"
                       >
-                        <div className="flex items-center justify-between text-[10px] font-mono text-[#661414] font-semibold">
-                          <span>
-                            Page {p.pdf_page_index} · {p.section}
-                          </span>
-                          <span className="text-[#786A61] font-normal flex items-center gap-0.5">
-                            <span>Locate</span>
-                            <ExternalLink className="w-2.5 h-2.5" />
-                          </span>
+                        <div className="flex items-center justify-between text-[11.5px] text-[#24483C] font-medium">
+                          <span>Page {p.pdf_page_index} · {p.section}</span>
+                          <ExternalLink className="w-3 h-3 text-[#627067]" />
                         </div>
-                        <p className="font-serif italic text-xs leading-relaxed text-[#351D1D]">
-                          "{p.verbatim_text}"
+                        <p className="font-serif italic text-[13px] leading-relaxed text-[#37423B]">
+                          “{p.verbatim_text}”
                         </p>
-                      </div>
+                      </button>
                     ))
                   ) : (
-                    <div className="p-3 bg-[#661414]/5 border border-[#661414]/30 text-[#661414] text-xs rounded-xs">
-                      No supporting evidence passages linked to this claim. (Rule 1 Blocker)
+                    <div className="p-3 bg-[#FDF0EE] border border-[#EBCBC6] text-[#9B2C2C] text-[12.5px] rounded-lg">
+                      No supporting passage linked yet.
                     </div>
                   )}
                 </div>
 
-                {/* Methodology Anchors */}
-                <div className="border-t border-[#E6CBBD] pt-3 space-y-2">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-                    METHODOLOGICAL ANCHORS
-                  </span>
-
-                  <div className="grid grid-cols-2 gap-2 text-[11px]">
-                    <div className="p-2 bg-[#F8F2EB] border border-[#E6CBBD] rounded-xs">
-                      <span className="text-[9px] font-mono uppercase text-[#786A61] block">Population</span>
-                      <span className="font-medium text-[#351D1D] block mt-0.5">{activeClaim.population}</span>
+                <div className="border-t border-[#E3E9E3] pt-4 space-y-2">
+                  <span className="text-[11.5px] font-medium text-[#627067] block">Methodology</span>
+                  <div className="grid grid-cols-2 gap-2 text-[12px]">
+                    <div className="p-2.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg">
+                      <span className="text-[11px] text-[#627067] block">Population</span>
+                      <span className="font-medium text-[#252E29] block mt-0.5">{activeClaim.population}</span>
                     </div>
-                    <div className="p-2 bg-[#F8F2EB] border border-[#E6CBBD] rounded-xs">
-                      <span className="text-[9px] font-mono uppercase text-[#786A61] block">Study Design</span>
-                      <span className="font-medium text-[#351D1D] block mt-0.5">{activeClaim.study_design}</span>
+                    <div className="p-2.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg">
+                      <span className="text-[11px] text-[#627067] block">Study design</span>
+                      <span className="font-medium text-[#252E29] block mt-0.5">{activeClaim.study_design}</span>
                     </div>
                   </div>
-
                   {activeClaim.numbers_and_units && activeClaim.numbers_and_units !== 'NOT REPORTED' && (
-                    <div className="p-2 bg-[#F8F2EB] border border-[#E6CBBD] rounded-xs text-[11px]">
-                      <span className="text-[9px] font-mono uppercase text-[#786A61] block">Reported Metric / Units</span>
-                      <span className="font-mono text-[#391E1D] block mt-0.5">{activeClaim.numbers_and_units}</span>
+                    <div className="p-2.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg text-[12px]">
+                      <span className="text-[11px] text-[#627067] block">Metrics & units</span>
+                      <span className="font-mono text-[#252E29] block mt-0.5">{activeClaim.numbers_and_units}</span>
                     </div>
                   )}
-
                   {activeClaim.limitations && activeClaim.limitations !== 'NOT REPORTED' && (
-                    <div className="p-2.5 bg-[#F8F2EB] border border-[#E6CBBD] rounded-xs text-[11px]">
-                      <span className="text-[9px] font-mono uppercase text-[#786A61] block font-semibold">Disclosed Limitations</span>
-                      <span className="italic text-[#553636] block mt-0.5">{activeClaim.limitations}</span>
+                    <div className="p-2.5 bg-[#FAF2EC]/60 border border-[#EBD5C6] rounded-lg text-[12px]">
+                      <span className="text-[11px] text-[#8D5338] block font-medium">Limitations</span>
+                      <span className="text-[#4F3B30] block mt-0.5">{activeClaim.limitations}</span>
                     </div>
                   )}
                 </div>
 
-                {/* Human Editorial Decisions */}
-                <div className="border-t border-[#E6CBBD] pt-4 space-y-2.5">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-                    EDITORIAL DECISION ACTION
-                  </span>
-
+                {/* Actions */}
+                <div className="border-t border-[#E3E9E3] pt-4 space-y-2">
                   {activeClaim.review_status !== 'HUMAN_APPROVED' && (
                     <button
+                      type="button"
                       onClick={() => handleApprove(activeClaim)}
-                      className="w-full py-2 px-3 text-xs font-semibold bg-[#416C49] hover:bg-[#34583b] text-[#FFFDF9] rounded-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                      className="w-full py-2 px-3 bg-[#24483C] hover:bg-[#1B372E] text-white text-[13px] font-medium rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Approve Claim for Content Studio</span>
+                      <CheckCircle2 className="w-4 h-4" />
+                      Approve for Content Studio
                     </button>
                   )}
-
-                  <button
-                    onClick={() => handleAuditSingleClaimViaGemini(activeClaim)}
-                    disabled={isAuditing}
-                    className="w-full py-1.5 px-3 text-xs font-semibold bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-[#661414] rounded-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
-                    title="Audit this claim against evidence passages with Gemini Flash"
-                  >
-                    {isAuditing ? (
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C04E2A]" />
-                    ) : (
-                      <Sparkles className="w-3.5 h-3.5 text-[#C04E2A]" />
-                    )}
-                    <span>Audit with Gemini Flash</span>
-                  </button>
 
                   <div className="grid grid-cols-2 gap-2">
                     <button
-                      onClick={() => {
-                        const note = prompt('Reason for flagging this claim:', activeClaim.reviewer_note || '');
-                        if (note !== null) handleFlag(activeClaim, note);
-                      }}
-                      className="py-1.5 px-2 bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-[#C04E2A] text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors rounded-xs"
+                      type="button"
+                      onClick={() => handleAuditClaim(activeClaim)}
+                      disabled={isAuditing}
+                      className="py-1.5 px-2.5 bg-white hover:bg-[#F7F8F5] border border-[#DCE4DD] text-[#252E29] text-[12px] font-medium rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
-                      <AlertTriangle className="w-3 h-3" />
-                      <span>Flag Claim</span>
+                      {isAuditing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#24483C]" />}
+                      Audit draft
                     </button>
+                    {onNavigateToVerify && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateToVerify(activeClaim.claim_text)}
+                        className="py-1.5 px-2.5 bg-[#FAFBF9] hover:bg-[#EDF3EE] border border-[#DCE4DD] text-[#24483C] text-[12px] font-medium rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        Verify live
+                      </button>
+                    )}
+                  </div>
 
+                  <div className="grid grid-cols-2 gap-2">
                     <button
-                      onClick={() => handleReject(activeClaim)}
-                      className="py-1.5 px-2 bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-[#661414] text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors rounded-xs"
+                      type="button"
+                      onClick={() => {
+                        setFlagNote(activeClaim.reviewer_note || '');
+                        setShowFlagForm((v) => !v);
+                      }}
+                      className="py-1.5 px-2.5 bg-white hover:bg-[#FAF2EC] border border-[#DCE4DD] text-[#8D5338] text-[12px] font-medium rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <XCircle className="w-3 h-3" />
-                      <span>Reject Claim</span>
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      Flag
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReject(activeClaim)}
+                      className="py-1.5 px-2.5 bg-white hover:bg-[#FDF0EE] border border-[#DCE4DD] text-[#9B2C2C] text-[12px] font-medium rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      Reject
                     </button>
                   </div>
+
+                  {showFlagForm && (
+                    <form onSubmit={handleFlagSubmit} className="pt-2 space-y-2">
+                      <textarea
+                        rows={2}
+                        value={flagNote}
+                        onChange={(e) => setFlagNote(e.target.value)}
+                        placeholder="Describe what needs verification or qualification…"
+                        className="w-full px-3 py-2 text-[12.5px] rounded-lg border border-[#DCE4DD] bg-[#FAFBF9] focus:outline-none focus:border-[#24483C]"
+                        autoFocus
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowFlagForm(false)}
+                          className="px-2.5 py-1 text-[12px] text-[#627067] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="px-3 py-1 text-[12px] font-medium bg-[#C47B5A] text-white rounded-lg cursor-pointer"
+                        >
+                          Save flag
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               </>
             ) : (
-              <div className="p-8 text-center text-[#786A61]">
-                No claims available. Ingest a paper or click "Formulate Claim" to add one.
+              <div className="p-8 text-center text-[#627067] text-[13px]">
+                No claims yet for this paper. Click “New claim” to draft one from a passage.
               </div>
             )}
           </div>
         </div>
 
-        {/* Pane C: Context Inspector */}
+        {/* Inspector Pane */}
         {isInspectorOpen && (
           <div
-            className={`lg:col-span-3 bg-[#FFFDF9] border border-[#E6CBBD] rounded-xs flex flex-col h-[760px] overflow-hidden shadow-xs ${
+            className={`lg:col-span-3 bg-white border border-[#E3E9E3] rounded-xl flex flex-col h-[740px] overflow-hidden ${
               mobileTab === 'inspector' ? 'block' : 'hidden lg:flex'
             }`}
           >
-            {/* Inspector Header */}
-            <div className="p-3 bg-[#FAF6F0] border-b border-[#E6CBBD] flex items-center justify-between">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-bold">
-                AUDIT TRAIL & DEPENDENCIES
-              </span>
+            <div className="px-4 py-3 bg-[#FAFBF9] border-b border-[#E3E9E3] flex items-center justify-between">
+              <span className="text-[12px] font-semibold text-[#252E29]">Checks & history</span>
               <button
+                type="button"
                 onClick={() => setIsInspectorOpen(false)}
-                className="text-[#786A61] hover:text-[#351D1D] p-0.5 cursor-pointer"
+                className="text-[#627067] hover:text-[#252E29] p-0.5 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Inspector Content */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+            <div className="flex-1 overflow-y-auto p-4 space-y-5 text-[12px]">
               {activeClaim ? (
                 <>
-                  {/* 12-Rule Verification Summary */}
                   <div className="space-y-2">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-                      12-RULE VALIDATION ENGINE
+                    <span className="text-[11.5px] font-medium text-[#627067] block">
+                      12-rule validation
                     </span>
-
                     {activeClaim.validation_checks && activeClaim.validation_checks.length > 0 ? (
                       <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
                         {activeClaim.validation_checks.map((chk) => (
                           <div
                             key={chk.rule_id}
-                            className={`p-2 rounded-xs border text-[11px] leading-snug space-y-0.5 ${
+                            className={`p-2.5 rounded-lg border text-[11.5px] leading-snug space-y-0.5 ${
                               chk.outcome === 'FAIL'
-                                ? 'bg-[#661414]/5 border-[#661414]/30 text-[#661414]'
+                                ? 'bg-[#FDF0EE] border-[#EBCBC6] text-[#9B2C2C]'
                                 : chk.outcome === 'NEEDS_REVIEW'
-                                ? 'bg-[#C04E2A]/5 border-[#C04E2A]/30 text-[#C04E2A]'
-                                : 'bg-[#416C49]/5 border-[#416C49]/20 text-[#416C49]'
+                                ? 'bg-[#FAF2EC] border-[#EBD5C6] text-[#8D5338]'
+                                : 'bg-[#EDF3EE]/70 border-[#D5E1D7] text-[#24483C]'
                             }`}
                           >
-                            <div className="flex items-center justify-between font-mono text-[9px] font-bold">
-                              <span>Rule {chk.rule_number}: {chk.rule_name}</span>
-                              <span className="uppercase">{chk.outcome}</span>
+                            <div className="flex items-center justify-between font-medium">
+                              <span>{chk.rule_number}. {chk.rule_name}</span>
+                              <span className="text-[10.5px] font-mono">{chk.outcome}</span>
                             </div>
-                            <p className="text-[#351D1D]">{chk.reason}</p>
+                            <p className="text-[#37423B]">{chk.reason}</p>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <div className="p-2.5 bg-[#416C49]/10 border border-[#416C49]/30 text-[#416C49] flex items-center gap-1.5 font-medium rounded-xs">
+                      <div className="p-2.5 bg-[#EDF3EE] border border-[#C9D8CC] text-[#24483C] flex items-center gap-1.5 rounded-lg font-medium">
                         <Check className="w-3.5 h-3.5" />
-                        <span>All deterministic checks passed.</span>
+                        All deterministic checks passed
                       </div>
                     )}
                   </div>
 
-                  {/* Review Decision History Timeline */}
-                  <div className="border-t border-[#E6CBBD] pt-3 space-y-2">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold flex items-center gap-1">
-                      <History className="w-3 h-3 text-[#661414]" />
-                      REVIEW DECISION HISTORY
+                  <div className="border-t border-[#E3E9E3] pt-4 space-y-2">
+                    <span className="text-[11.5px] font-medium text-[#627067] inline-flex items-center gap-1">
+                      <History className="w-3.5 h-3.5" />
+                      Decision history
                     </span>
-
                     {activeClaim.review_history && activeClaim.review_history.length > 0 ? (
-                      <div className="space-y-2 relative pl-2.5 border-l border-[#E6CBBD]">
+                      <div className="space-y-2.5 pl-3 border-l border-[#E3E9E3]">
                         {activeClaim.review_history.map((entry) => (
-                          <div key={entry.id} className="relative text-[11px] space-y-0.5">
-                            <div className="flex items-center justify-between font-mono text-[9px] text-[#786A61]">
-                              <span className="font-bold text-[#661414]">{entry.action}</span>
-                              <span>{new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                            </div>
-                            <div className="text-[#351D1D] font-medium">
-                              By {entry.reviewer}: {entry.note || 'Status updated'}
-                            </div>
-                            <div className="text-[10px] font-mono text-[#786A61]">
-                              {entry.previous_status} → {entry.new_status}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="p-2.5 bg-[#FAF6F0] border border-[#E6CBBD] text-[#786A61] text-[11px] rounded-xs">
-                        No review actions recorded yet.
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Downstream Deliverables Dependent on This Claim */}
-                  <div className="border-t border-[#E6CBBD] pt-3 space-y-2">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold flex items-center gap-1">
-                      <Layers className="w-3 h-3 text-[#416C49]" />
-                      DOWNSTREAM DELIVERABLES
-                    </span>
-
-                    {impactReport && impactReport.affected_deliverables.length > 0 ? (
-                      <div className="space-y-1.5">
-                        {impactReport.affected_deliverables.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-[11px] space-y-1 rounded-xs"
-                          >
-                            <div className="flex items-center justify-between font-mono text-[9px] font-bold">
-                              <span className="text-[#351D1D]">{item.deliverable_type}</span>
-                              <span
-                                className={
-                                  item.severity === 'HIGH_BLOCKER'
-                                    ? 'text-[#661414]'
-                                    : 'text-[#C04E2A]'
-                                }
-                              >
-                                {item.severity === 'HIGH_BLOCKER' ? 'Blocked' : 'Requires Re-review'}
+                          <div key={entry.id} className="space-y-0.5 text-[11.5px]">
+                            <div className="flex items-center justify-between text-[#627067]">
+                              <span className="font-medium text-[#24483C]">{entry.action}</span>
+                              <span className="tabular-nums">
+                                {new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                               </span>
                             </div>
-                            <p className="text-[#351D1D] font-medium leading-snug">
-                              {item.item_label}
+                            <p className="text-[#252E29]">{entry.note || 'Status updated'}</p>
+                            <p className="text-[10.5px] text-[#627067] font-mono">
+                              {entry.previous_status} → {entry.new_status}
                             </p>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <div className="p-2.5 bg-[#FAF6F0] border border-[#E6CBBD] text-[#786A61] text-[11px] rounded-xs">
-                        No public content deliverables currently rely on this claim.
+                      <p className="text-[#627067]">No review actions recorded yet.</p>
+                    )}
+                  </div>
+
+                  <div className="border-t border-[#E3E9E3] pt-4 space-y-2">
+                    <span className="text-[11.5px] font-medium text-[#627067] inline-flex items-center gap-1">
+                      <Layers className="w-3.5 h-3.5" />
+                      Dependent deliverables
+                    </span>
+                    {impactReport && impactReport.affected_deliverables.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {impactReport.affected_deliverables.map((item, idx) => (
+                          <div key={idx} className="p-2.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg space-y-0.5">
+                            <div className="flex items-center justify-between text-[11px] font-medium">
+                              <span className="text-[#252E29]">{item.deliverable_type}</span>
+                              <span className={item.severity === 'HIGH_BLOCKER' ? 'text-[#9B2C2C]' : 'text-[#8D5338]'}>
+                                {item.severity === 'HIGH_BLOCKER' ? 'Blocked' : 'Needs re-review'}
+                              </span>
+                            </div>
+                            <p className="text-[#4F5D55]">{item.item_label}</p>
+                          </div>
+                        ))}
                       </div>
+                    ) : (
+                      <p className="text-[#627067]">No deliverables currently depend on this claim.</p>
                     )}
                   </div>
                 </>
               ) : (
-                <div className="p-6 text-center text-[#786A61]">
-                  Select a claim to inspect audit trail.
-                </div>
+                <p className="text-[#627067] text-center py-6">Select a claim to view validation history.</p>
               )}
             </div>
           </div>
         )}
       </div>
 
-      {/* 03. Edit Claim Statement Modal */}
+      {/* Edit Modal */}
       {editingClaim && (
-        <div className="fixed inset-0 z-50 bg-[#351D1D]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#FFFDF9] border border-[#E6CBBD] max-w-lg w-full p-6 space-y-4 shadow-xl rounded-xs animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-[#E6CBBD] pb-3">
-              <h3 className="font-serif font-bold text-base text-[#351D1D]">
-                Edit Claim Statement
-              </h3>
-              <button
-                onClick={() => setEditingClaim(null)}
-                className="text-[#786A61] hover:text-[#351D1D] p-1 cursor-pointer"
-              >
+        <div className="fixed inset-0 z-50 bg-[#1B221E]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-[#E3E9E3] max-w-lg w-full p-6 space-y-4 rounded-xl shadow-lg">
+            <div className="flex items-center justify-between border-b border-[#E3E9E3] pb-3">
+              <h3 className="font-serif text-[20px] text-[#252E29]">Edit claim statement</h3>
+              <button type="button" onClick={() => setEditingClaim(null)} className="text-[#627067] p-1 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
+            <form onSubmit={handleSaveEdit} className="space-y-3.5 text-[13px]">
               <div className="space-y-1">
-                <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                  Claim Text
-                </label>
+                <label className="text-[12px] font-medium text-[#37423B]">Claim text</label>
                 <textarea
                   value={editingClaim.claim_text}
-                  onChange={(e) =>
-                    setEditingClaim({ ...editingClaim, claim_text: e.target.value })
-                  }
+                  onChange={(e) => setEditingClaim({ ...editingClaim, claim_text: e.target.value })}
                   rows={3}
-                  className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414] leading-relaxed"
+                  className="w-full px-3 py-2 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#24483C]"
                 />
               </div>
-
               <div className="space-y-1">
-                <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                  Exact Supporting Quote
-                </label>
+                <label className="text-[12px] font-medium text-[#37423B]">Exact supporting quote</label>
                 <textarea
                   value={editingClaim.exact_supporting_quote}
-                  onChange={(e) =>
-                    setEditingClaim({
-                      ...editingClaim,
-                      exact_supporting_quote: e.target.value,
-                    })
-                  }
+                  onChange={(e) => setEditingClaim({ ...editingClaim, exact_supporting_quote: e.target.value })}
                   rows={2}
-                  className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414] italic font-serif"
+                  className="w-full px-3 py-2 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg font-serif italic focus:outline-none focus:border-[#24483C]"
                 />
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                    Population
-                  </label>
+                  <label className="text-[12px] font-medium text-[#37423B]">Population</label>
                   <input
                     type="text"
                     value={editingClaim.population}
-                    onChange={(e) =>
-                      setEditingClaim({ ...editingClaim, population: e.target.value })
-                    }
-                    className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414]"
+                    onChange={(e) => setEditingClaim({ ...editingClaim, population: e.target.value })}
+                    className="w-full h-9 px-3 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#24483C]"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                    Study Design
-                  </label>
+                  <label className="text-[12px] font-medium text-[#37423B]">Study design</label>
                   <input
                     type="text"
                     value={editingClaim.study_design}
-                    onChange={(e) =>
-                      setEditingClaim({ ...editingClaim, study_design: e.target.value })
-                    }
-                    className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414]"
+                    onChange={(e) => setEditingClaim({ ...editingClaim, study_design: e.target.value })}
+                    className="w-full h-9 px-3 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#24483C]"
                   />
                 </div>
               </div>
-
-              <div className="pt-3 flex justify-end gap-2 border-t border-[#E6CBBD]">
-                <button
-                  type="button"
-                  onClick={() => setEditingClaim(null)}
-                  className="px-3.5 py-1.5 border border-[#E6CBBD] hover:bg-[#F8F2EB] text-xs font-medium cursor-pointer rounded-xs"
-                >
+              <div className="pt-3 flex justify-end gap-2 border-t border-[#E3E9E3]">
+                <button type="button" onClick={() => setEditingClaim(null)} className="px-3.5 py-1.5 border border-[#DCE4DD] rounded-lg cursor-pointer">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold cursor-pointer rounded-xs shadow-xs"
-                >
-                  Save & Trigger Re-audit
+                <button type="submit" className="px-4 py-1.5 bg-[#24483C] hover:bg-[#1B372E] text-white font-medium rounded-lg cursor-pointer">
+                  Save & re-validate
                 </button>
               </div>
             </form>
@@ -917,87 +896,63 @@ export const InvestigationDesk: React.FC<InvestigationDeskProps> = ({
         </div>
       )}
 
-      {/* 04. Formulate Manual Claim Modal */}
+      {/* New Claim Modal */}
       {showNewClaimModal && (
-        <div className="fixed inset-0 z-50 bg-[#351D1D]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#FFFDF9] border border-[#E6CBBD] max-w-lg w-full p-6 space-y-4 shadow-xl rounded-xs animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-[#E6CBBD] pb-3">
-              <h3 className="font-serif font-bold text-base text-[#351D1D]">
-                Formulate New Empirical Claim
-              </h3>
-              <button
-                onClick={() => setShowNewClaimModal(false)}
-                className="text-[#786A61] hover:text-[#351D1D] p-1 cursor-pointer"
-              >
+        <div className="fixed inset-0 z-50 bg-[#1B221E]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-[#E3E9E3] max-w-lg w-full p-6 space-y-4 rounded-xl shadow-lg">
+            <div className="flex items-center justify-between border-b border-[#E3E9E3] pb-3">
+              <h3 className="font-serif text-[20px] text-[#252E29]">New claim</h3>
+              <button type="button" onClick={() => setShowNewClaimModal(false)} className="text-[#627067] p-1 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <form onSubmit={handleCreateManualClaim} className="space-y-4 text-xs">
+            <form onSubmit={handleCreateManualClaim} className="space-y-3.5 text-[13px]">
               <div className="space-y-1">
-                <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                  Source Evidence Passage
-                </label>
+                <label className="text-[12px] font-medium text-[#37423B]">Source passage</label>
                 <select
                   value={newEvidenceId}
                   onChange={(e) => {
                     setNewEvidenceId(e.target.value);
                     const selected = paperPassages.find((p) => p.evidence_id === e.target.value);
-                    if (selected) {
-                      setNewQuote(selected.verbatim_text.substring(0, 180));
-                    }
+                    if (selected) setNewQuote(selected.verbatim_text.substring(0, 220));
                   }}
-                  className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414]"
+                  className="w-full h-9 px-3 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#24483C]"
                   required
                 >
-                  <option value="">Select source passage...</option>
+                  <option value="">Select source passage…</option>
                   {paperPassages.map((p) => (
                     <option key={p.evidence_id} value={p.evidence_id}>
-                      Page {p.pdf_page_index} ({p.section}): {p.verbatim_text.substring(0, 50)}...
+                      Page {p.pdf_page_index} ({p.section}): {p.verbatim_text.substring(0, 54)}…
                     </option>
                   ))}
                 </select>
               </div>
-
               <div className="space-y-1">
-                <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                  Empirical Claim Statement
-                </label>
+                <label className="text-[12px] font-medium text-[#37423B]">Claim statement</label>
                 <textarea
                   value={newClaimText}
                   onChange={(e) => setNewClaimText(e.target.value)}
-                  placeholder="e.g. In resistance-trained young men, semaglutide was associated with lean mass reduction..."
                   rows={3}
-                  className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414] leading-relaxed"
+                  placeholder="Write a single falsifiable claim grounded strictly in the passage…"
+                  className="w-full px-3 py-2 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#24483C]"
                   required
                 />
               </div>
-
               <div className="space-y-1">
-                <label className="font-mono text-[10px] uppercase text-[#786A61] block font-semibold">
-                  Verbatim Source Quote
-                </label>
+                <label className="text-[12px] font-medium text-[#37423B]">Verbatim supporting quote</label>
                 <textarea
                   value={newQuote}
                   onChange={(e) => setNewQuote(e.target.value)}
                   rows={2}
-                  className="w-full p-2 bg-[#FAF6F0] border border-[#E6CBBD] text-xs rounded-xs focus:outline-hidden focus:border-[#661414] italic font-serif"
+                  className="w-full px-3 py-2 bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg font-serif italic focus:outline-none focus:border-[#24483C]"
                 />
               </div>
-
-              <div className="pt-3 flex justify-end gap-2 border-t border-[#E6CBBD]">
-                <button
-                  type="button"
-                  onClick={() => setShowNewClaimModal(false)}
-                  className="px-3.5 py-1.5 border border-[#E6CBBD] hover:bg-[#F8F2EB] text-xs font-medium cursor-pointer rounded-xs"
-                >
+              <div className="pt-3 flex justify-end gap-2 border-t border-[#E3E9E3]">
+                <button type="button" onClick={() => setShowNewClaimModal(false)} className="px-3.5 py-1.5 border border-[#DCE4DD] rounded-lg cursor-pointer">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold cursor-pointer rounded-xs shadow-xs"
-                >
-                  Create & Run Validation
+                <button type="submit" className="px-4 py-1.5 bg-[#24483C] hover:bg-[#1B372E] text-white font-medium rounded-lg cursor-pointer">
+                  Create & validate
                 </button>
               </div>
             </form>

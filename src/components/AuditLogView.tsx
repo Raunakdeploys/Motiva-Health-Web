@@ -55,21 +55,21 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ logs, onRefresh }) =
   return (
     <div className="max-w-[1400px] mx-auto p-4 sm:p-6 space-y-6">
       {/* Header */}
-      <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-xs shadow-xs">
+      <div className="bg-[#FFFFFF] border border-[#E3E9E3] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-xs shadow-xs">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 bg-[#661414] text-[#F5EBDF] text-[10px] font-mono font-bold uppercase rounded-xs">
+            <span className="px-2 py-0.5 bg-[#24483C] text-[#EDF3EE] text-[10px] font-mono font-bold uppercase rounded-xs">
               ACCOUNT ACTIVITY
             </span>
-            <span className="text-xs font-mono text-[#416C49] font-bold flex items-center gap-1">
+            <span className="text-xs font-mono text-[#24483C] font-bold flex items-center gap-1">
               <Lock className="w-3.5 h-3.5" />
               User-scoped activity history
             </span>
           </div>
-          <h2 className="font-serif text-lg font-bold text-[#351D1D] tracking-tight">
+          <h2 className="font-serif text-lg font-bold text-[#252E29] tracking-tight">
             Research activity history
           </h2>
-          <p className="text-xs text-[#786A61] leading-relaxed">
+          <p className="text-xs text-[#627067] leading-relaxed">
             Recent server-recorded actions for this account. This activity view is not a regulatory audit log or compliance attestation.
           </p>
         </div>
@@ -77,22 +77,22 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ logs, onRefresh }) =
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
           <button
             onClick={onRefresh}
-            className="px-3 py-1.5 bg-[#FAF6F0] hover:bg-[#F5EFE6] border border-[#E6CBBD] text-[#351D1D] rounded-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+            className="px-3 py-1.5 bg-[#F7F8F5] hover:bg-[#F5EFE6] border border-[#E3E9E3] text-[#252E29] rounded-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
             title="Refresh latest automated logs"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-[#C04E2A]" />
+            <RefreshCw className="w-3.5 h-3.5 text-[#C47B5A]" />
             <span>Refresh</span>
           </button>
           <button
             onClick={handleExportJson}
-            className="px-3 py-1.5 bg-[#FAF6F0] hover:bg-[#F5EFE6] border border-[#E6CBBD] text-[#351D1D] rounded-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+            className="px-3 py-1.5 bg-[#F7F8F5] hover:bg-[#F5EFE6] border border-[#E3E9E3] text-[#252E29] rounded-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
           >
-            <Download className="w-3.5 h-3.5 text-[#661414]" />
+            <Download className="w-3.5 h-3.5 text-[#24483C]" />
             <span>Export JSON</span>
           </button>
           <button
             onClick={handleExportCsv}
-            className="px-3 py-1.5 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] rounded-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+            className="px-3 py-1.5 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] rounded-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
@@ -101,45 +101,45 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ logs, onRefresh }) =
       </div>
 
       {/* Activity history scope */}
-      <div className="bg-[#FAF6F0] border border-[#E6CBBD] p-4 rounded-xs shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+      <div className="bg-[#F7F8F5] border border-[#E3E9E3] p-4 rounded-xs shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
         <div className="flex items-start gap-2.5">
-          <div className="w-7 h-7 rounded-full bg-[#416C49]/15 flex items-center justify-center text-[#416C49] shrink-0 mt-0.5">
+          <div className="w-7 h-7 rounded-full bg-[#24483C]/15 flex items-center justify-center text-[#24483C] shrink-0 mt-0.5">
             <ShieldCheck className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="font-serif font-bold text-[#351D1D]">
+            <h4 className="font-serif font-bold text-[#252E29]">
               Account-scoped activity
             </h4>
-            <p className="text-[11px] text-[#786A61] leading-relaxed">
+            <p className="text-[11px] text-[#627067] leading-relaxed">
               Key data operations are recorded by the server and visible only to the signed-in account. Entries support product transparency but are not tamper-proof or a substitute for a validated compliance system.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-[#416C49] bg-[#416C49]/10 px-3 py-1.5 rounded-xs border border-[#416C49]/20 font-bold">
+        <div className="flex items-center gap-2 shrink-0 text-[10px] font-mono text-[#24483C] bg-[#24483C]/10 px-3 py-1.5 rounded-xs border border-[#24483C]/20 font-bold">
           <CheckCircle2 className="w-3.5 h-3.5" />
           <span>{logs.length} Automated Events Captured</span>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#FFFDF9] p-4 border border-[#E6CBBD] rounded-xs shadow-xs">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#FFFFFF] p-4 border border-[#E3E9E3] rounded-xs shadow-xs">
         <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-[#786A61] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#627067] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search automated logs by user, action, provenance..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-[#FAF6F0] border border-[#E6CBBD] text-[#351D1D] rounded-xs focus:outline-hidden focus:border-[#661414]"
+            className="w-full pl-9 pr-3 py-2 text-xs bg-[#F7F8F5] border border-[#E3E9E3] text-[#252E29] rounded-xs focus:outline-hidden focus:border-[#24483C]"
           />
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <span className="text-xs font-mono text-[#786A61] font-semibold">Filter Role:</span>
+          <span className="text-xs font-mono text-[#627067] font-semibold">Filter Role:</span>
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="px-3 py-2 text-xs font-mono bg-[#FAF6F0] border border-[#E6CBBD] text-[#351D1D] rounded-xs focus:outline-hidden focus:border-[#661414]"
+            className="px-3 py-2 text-xs font-mono bg-[#F7F8F5] border border-[#E3E9E3] text-[#252E29] rounded-xs focus:outline-hidden focus:border-[#24483C]"
           >
             <option value="ALL">All Roles</option>
             <option value="Admin">Admin</option>
@@ -152,44 +152,44 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ logs, onRefresh }) =
       </div>
 
       {/* Audit Logs Ledger Table */}
-      <div className="bg-[#FFFDF9] border border-[#E6CBBD] rounded-xs shadow-xs overflow-hidden">
+      <div className="bg-[#FFFFFF] border border-[#E3E9E3] rounded-xs shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#FAF6F0] border-b border-[#E6CBBD] text-[#351D1D] font-mono text-[10px] uppercase">
+              <tr className="bg-[#F7F8F5] border-b border-[#E3E9E3] text-[#252E29] font-mono text-[10px] uppercase">
                 <th className="p-3.5 font-bold">Timestamp</th>
                 <th className="p-3.5 font-bold">Triggered By</th>
                 <th className="p-3.5 font-bold">Action Category</th>
                 <th className="p-3.5 font-bold">Details & Provenance Link</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E6CBBD]">
+            <tbody className="divide-y divide-[#E3E9E3]">
               {filteredLogs.map((log) => (
-                <tr key={log.id} className="hover:bg-[#FAF6F0]/60 transition-colors">
-                  <td className="p-3.5 font-mono text-[11px] text-[#786A61] whitespace-nowrap">
+                <tr key={log.id} className="hover:bg-[#F7F8F5]/60 transition-colors">
+                  <td className="p-3.5 font-mono text-[11px] text-[#627067] whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#C04E2A]" />
+                      <Clock className="w-3.5 h-3.5 text-[#C47B5A]" />
                       <span>{new Date(log.timestamp).toLocaleString()}</span>
                     </div>
                   </td>
                   <td className="p-3.5">
-                    <div className="font-semibold text-[#351D1D]">{log.userName}</div>
-                    <div className="text-[10px] font-mono text-[#786A61]">{log.userEmail}</div>
-                    <span className="inline-block mt-0.5 px-2 py-0.5 bg-[#661414]/15 text-[#661414] text-[9px] font-mono font-bold rounded-xs uppercase">
+                    <div className="font-semibold text-[#252E29]">{log.userName}</div>
+                    <div className="text-[10px] font-mono text-[#627067]">{log.userEmail}</div>
+                    <span className="inline-block mt-0.5 px-2 py-0.5 bg-[#24483C]/15 text-[#24483C] text-[9px] font-mono font-bold rounded-xs uppercase">
                       {log.role}
                     </span>
                   </td>
-                  <td className="p-3.5 font-mono font-semibold text-[#C04E2A] text-[11px]">
+                  <td className="p-3.5 font-mono font-semibold text-[#C47B5A] text-[11px]">
                     {log.action}
                   </td>
-                  <td className="p-3.5 text-[#351D1D] leading-relaxed max-w-md">
+                  <td className="p-3.5 text-[#252E29] leading-relaxed max-w-md">
                     {log.details}
                   </td>
                 </tr>
               ))}
               {filteredLogs.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="p-10 text-center text-[#786A61] font-mono text-xs">
+                  <td colSpan={4} className="p-10 text-center text-[#627067] font-mono text-xs">
                     No automated audit events match your filter criteria.
                   </td>
                 </tr>

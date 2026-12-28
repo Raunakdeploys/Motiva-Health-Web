@@ -60,9 +60,9 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
 
   if (!activePaper) {
     return (
-      <div className="max-w-3xl mx-auto py-16 text-center text-[#786A61] space-y-3">
-        <Layers className="w-10 h-10 mx-auto text-[#B58777]" />
-        <h3 className="font-serif text-lg font-bold text-[#351D1D]">No Active Paper Ingested</h3>
+      <div className="max-w-3xl mx-auto py-16 text-center text-[#627067] space-y-3">
+        <Layers className="w-10 h-10 mx-auto text-[#627067]" />
+        <h3 className="font-serif text-lg font-bold text-[#252E29]">No Active Paper Ingested</h3>
         <p className="text-xs">Please ingest a research paper to explore the claim provenance DAG graph.</p>
       </div>
     );
@@ -348,10 +348,10 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
   const cardHeight = 84;
 
   return (
-    <div className="motiva-provenance-page flex flex-col lg:flex-row h-[calc(100vh-3.5rem)] overflow-hidden bg-[#FAF6F0]">
+    <div className="motiva-provenance-page flex flex-col lg:flex-row h-[calc(100vh-3.5rem)] overflow-hidden bg-[#F7F8F5]">
       {/* Main Canvas Area */}
       <div
-        className="flex-1 relative flex flex-col min-w-0 border-r border-[#E6CBBD] select-none overflow-hidden"
+        className="flex-1 relative flex flex-col min-w-0 border-r border-[#E3E9E3] select-none overflow-hidden"
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -359,19 +359,19 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
         {/* Top Control Overlay */}
         <div className="absolute top-3 left-4 right-4 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
           {/* Status and title badge */}
-          <div className="pointer-events-auto bg-[#FFFDF9]/95 backdrop-blur-md border border-[#E6CBBD] px-3.5 py-1.5 rounded-xs shadow-xs flex items-center gap-3">
-            <span className="font-mono text-[10px] uppercase font-bold text-[#661414] flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#416C49] animate-pulse"></span>
+          <div className="pointer-events-auto bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E3E9E3] px-3.5 py-1.5 rounded-xs shadow-xs flex items-center gap-3">
+            <span className="font-mono text-[10px] uppercase font-bold text-[#24483C] flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#24483C] animate-pulse"></span>
               Topological Provenance DAG
             </span>
-            <span className="text-[#E6CBBD]">|</span>
-            <span className="text-[#786A61] text-[11px] font-mono">
+            <span className="text-[#E3E9E3]">|</span>
+            <span className="text-[#627067] text-[11px] font-mono">
               {nodes.length} Nodes · {edges.length} Active Traces
             </span>
             {illuminatedNodeIds.size > 0 && (
               <>
-                <span className="text-[#E6CBBD]">|</span>
-                <span className="text-[#C04E2A] text-[10px] font-mono font-bold bg-[#C04E2A]/10 px-2 py-0.5 rounded-xs">
+                <span className="text-[#E3E9E3]">|</span>
+                <span className="text-[#C47B5A] text-[10px] font-mono font-bold bg-[#C47B5A]/10 px-2 py-0.5 rounded-xs">
                   {illuminatedNodeIds.size} In Lineage
                 </span>
               </>
@@ -381,8 +381,8 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
           {/* Controls: Zoom, Pan Reset, Claim Filter */}
           <div className="pointer-events-auto flex items-center gap-2">
             {/* Filter by claim */}
-            <div className="bg-[#FFFDF9]/95 backdrop-blur-md border border-[#E6CBBD] px-2.5 py-1 rounded-xs shadow-xs flex items-center gap-1.5 text-xs">
-              <Filter className="w-3 h-3 text-[#786A61]" />
+            <div className="bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E3E9E3] px-2.5 py-1 rounded-xs shadow-xs flex items-center gap-1.5 text-xs">
+              <Filter className="w-3 h-3 text-[#627067]" />
               <select
                 value={filterClaimId}
                 onChange={(e) => {
@@ -392,7 +392,7 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                     setSelectedNodeId(`node_claim_${val}`);
                   }
                 }}
-                className="bg-transparent border-0 text-[11px] font-mono text-[#351D1D] focus:outline-hidden cursor-pointer"
+                className="bg-transparent border-0 text-[11px] font-mono text-[#252E29] focus:outline-hidden cursor-pointer"
               >
                 <option value="ALL">Trace All Lineages</option>
                 {paperClaims.map((c, idx) => (
@@ -404,20 +404,20 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
             </div>
 
             {/* Zoom controls */}
-            <div className="bg-[#FFFDF9]/95 backdrop-blur-md border border-[#E6CBBD] p-1 rounded-xs shadow-xs flex items-center gap-1">
+            <div className="bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E3E9E3] p-1 rounded-xs shadow-xs flex items-center gap-1">
               <button
                 onClick={() => setZoomLevel((z) => Math.min(z + 0.15, 1.5))}
-                className="p-1 hover:bg-[#F5EFE6] rounded-xs text-[#351D1D] cursor-pointer"
+                className="p-1 hover:bg-[#F5EFE6] rounded-xs text-[#252E29] cursor-pointer"
                 title="Zoom In"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
-              <span className="text-[10px] font-mono px-1 text-[#786A61] min-w-[36px] text-center">
+              <span className="text-[10px] font-mono px-1 text-[#627067] min-w-[36px] text-center">
                 {Math.round(zoomLevel * 100)}%
               </span>
               <button
                 onClick={() => setZoomLevel((z) => Math.max(z - 0.15, 0.55))}
-                className="p-1 hover:bg-[#F5EFE6] rounded-xs text-[#351D1D] cursor-pointer"
+                className="p-1 hover:bg-[#F5EFE6] rounded-xs text-[#252E29] cursor-pointer"
                 title="Zoom Out"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
@@ -427,7 +427,7 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                   setZoomLevel(1);
                   setPanOffset({ x: 0, y: 0 });
                 }}
-                className="p-1 hover:bg-[#F5EFE6] rounded-xs text-[#786A61] hover:text-[#351D1D] cursor-pointer"
+                className="p-1 hover:bg-[#F5EFE6] rounded-xs text-[#627067] hover:text-[#252E29] cursor-pointer"
                 title="Reset View"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -459,7 +459,7 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
             {columns.map((col) => (
               <div
                 key={col.id}
-                className="absolute top-6 bg-[#F4EBE1]/50 border border-[#E6CBBD]/60 rounded-xs pointer-events-none"
+                className="absolute top-6 bg-[#F4EBE1]/50 border border-[#E3E9E3]/60 rounded-xs pointer-events-none"
                 style={{
                   left: `${col.x - 8}px`,
                   width: `${cardWidth + 16}px`,
@@ -467,11 +467,11 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                 }}
               >
                 {/* Column Header */}
-                <div className="p-3 border-b border-[#E6CBBD]/60 flex items-center justify-between bg-[#FFFDF9]/60">
-                  <span className="font-mono text-[10px] font-bold text-[#661414] tracking-wider uppercase">
+                <div className="p-3 border-b border-[#E3E9E3]/60 flex items-center justify-between bg-[#FFFFFF]/60">
+                  <span className="font-mono text-[10px] font-bold text-[#24483C] tracking-wider uppercase">
                     {col.title}
                   </span>
-                  <span className="w-4 h-4 rounded-full bg-[#661414] text-[#F5EBDF] font-mono text-[9px] font-bold flex items-center justify-center">
+                  <span className="w-4 h-4 rounded-full bg-[#24483C] text-[#EDF3EE] font-mono text-[9px] font-bold flex items-center justify-center">
                     {col.count}
                   </span>
                 </div>
@@ -505,7 +505,7 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                   markerHeight="6"
                   orient="auto"
                 >
-                  <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#661414" />
+                  <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#24483C" />
                 </marker>
               </defs>
 
@@ -537,7 +537,7 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                     <path
                       d={d}
                       fill="none"
-                      stroke={isIlluminated ? '#661414' : '#E0CEBF'}
+                      stroke={isIlluminated ? '#24483C' : '#E0CEBF'}
                       strokeWidth={isIlluminated ? 2.5 : 1.3}
                       strokeDasharray={edge.severity === 'invalidated' ? '4,4' : undefined}
                       markerEnd={`url(#${isIlluminated ? 'arrow-active' : 'arrow-normal'})`}
@@ -550,14 +550,14 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                           width="54"
                           height="18"
                           rx="9"
-                          fill="#FFFDF9"
-                          stroke="#661414"
+                          fill="#FFFFFF"
+                          stroke="#24483C"
                           strokeWidth="1.2"
                         />
                         <text
                           x={(startX + endX) / 2}
                           y={(startY + endY) / 2 + 3.5}
-                          fill="#661414"
+                          fill="#24483C"
                           fontSize="9"
                           fontFamily="monospace"
                           fontWeight="bold"
@@ -606,26 +606,26 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                     }}
                     className={`interactive-node-card absolute pointer-events-auto p-3 rounded-xs border transition-all duration-150 cursor-pointer flex flex-col justify-between shadow-xs ${
                       isSelected
-                        ? 'bg-[#FFFDF9] border-[#661414] ring-2 ring-[#661414]/30 shadow-md translate-y-[-1px]'
+                        ? 'bg-[#FFFFFF] border-[#24483C] ring-2 ring-[#24483C]/30 shadow-md translate-y-[-1px]'
                         : isIlluminated
-                        ? 'bg-[#FFFDF9] border-[#C04E2A] shadow-sm'
-                        : 'bg-[#FFFDF9] border-[#E6CBBD] hover:border-[#C04E2A]/70'
+                        ? 'bg-[#FFFFFF] border-[#C47B5A] shadow-sm'
+                        : 'bg-[#FFFFFF] border-[#E3E9E3] hover:border-[#C47B5A]/70'
                     } ${isDimmed ? 'opacity-25' : 'opacity-100'}`}
                   >
                     {/* Top Row: Type and Status */}
                     <div className="flex items-center justify-between gap-1 text-[9px] font-mono leading-none">
-                      <span className="uppercase font-bold tracking-wider text-[#786A61]">
+                      <span className="uppercase font-bold tracking-wider text-[#627067]">
                         {node.type === 'VALIDATION_CHECK' ? 'AUDIT GATE' : node.type}
                       </span>
                       <span
                         className={`px-1.5 py-0.5 rounded-2xs font-bold uppercase ${
                           isPass
-                            ? 'bg-[#416C49]/15 text-[#416C49]'
+                            ? 'bg-[#24483C]/15 text-[#24483C]'
                             : isFlag
-                            ? 'bg-[#C04E2A]/15 text-[#C04E2A]'
+                            ? 'bg-[#C47B5A]/15 text-[#C47B5A]'
                             : isBlock
-                            ? 'bg-[#661414]/15 text-[#661414]'
-                            : 'bg-[#786A61]/15 text-[#786A61]'
+                            ? 'bg-[#24483C]/15 text-[#24483C]'
+                            : 'bg-[#627067]/15 text-[#627067]'
                         }`}
                       >
                         {node.status?.replace(/_/g, ' ')}
@@ -633,12 +633,12 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                     </div>
 
                     {/* Middle Row: Title (Bold) */}
-                    <h4 className="font-serif font-bold text-xs text-[#351D1D] leading-tight line-clamp-2">
+                    <h4 className="font-serif font-bold text-xs text-[#252E29] leading-tight line-clamp-2">
                       {node.label}
                     </h4>
 
                     {/* Bottom Row: Sublabel */}
-                    <p className="text-[10px] text-[#786A61] truncate font-mono">
+                    <p className="text-[10px] text-[#627067] truncate font-mono">
                       {node.sublabel}
                     </p>
                   </div>
@@ -650,20 +650,20 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
       </div>
 
       {/* Right Drawer: NODE PROVENANCE DETAILS */}
-      <div className="w-full lg:w-84 shrink-0 bg-[#FFFDF9] border-t lg:border-t-0 lg:border-l border-[#E6CBBD] flex flex-col justify-between overflow-y-auto">
+      <div className="w-full lg:w-84 shrink-0 bg-[#FFFFFF] border-t lg:border-t-0 lg:border-l border-[#E3E9E3] flex flex-col justify-between overflow-y-auto">
         <div className="p-5 space-y-5">
           {/* Drawer Header */}
-          <div className="flex items-center justify-between border-b border-[#E6CBBD] pb-3">
+          <div className="flex items-center justify-between border-b border-[#E3E9E3] pb-3">
             <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#661414]" />
-              <span className="font-mono text-[10px] tracking-widest font-bold text-[#661414] uppercase">
+              <Layers className="w-4 h-4 text-[#24483C]" />
+              <span className="font-mono text-[10px] tracking-widest font-bold text-[#24483C] uppercase">
                 NODE PROVENANCE
               </span>
             </div>
             {selectedNode && (
               <button
                 onClick={() => setSelectedNodeId(null)}
-                className="text-[10px] font-mono text-[#786A61] hover:text-[#351D1D] cursor-pointer"
+                className="text-[10px] font-mono text-[#627067] hover:text-[#252E29] cursor-pointer"
               >
                 Clear Focus
               </button>
@@ -673,13 +673,13 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
           {!selectedNode ? (
             /* Empty state */
             <div className="py-20 px-4 text-center space-y-3">
-              <div className="w-10 h-10 mx-auto rounded-full bg-[#C04E2A]/10 flex items-center justify-center">
-                <Sparkles className="w-5 h-5 text-[#C04E2A]" />
+              <div className="w-10 h-10 mx-auto rounded-full bg-[#C47B5A]/10 flex items-center justify-center">
+                <Sparkles className="w-5 h-5 text-[#C47B5A]" />
               </div>
-              <h3 className="font-serif font-bold text-sm text-[#351D1D]">
+              <h3 className="font-serif font-bold text-sm text-[#252E29]">
                 Select any node to trace its lineage
               </h3>
-              <p className="text-xs text-[#B58777] leading-relaxed max-w-xs mx-auto">
+              <p className="text-xs text-[#627067] leading-relaxed max-w-xs mx-auto">
                 Click any paper, passage, empirical claim, audit gate, or social deliverable to illuminate its full provenance path.
               </p>
             </div>
@@ -688,7 +688,7 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
             <div className="space-y-4 text-xs animate-in fade-in duration-150">
               {/* Type and status banner */}
               <div className="flex items-center justify-between">
-                <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 bg-[#F5EFE6] text-[#786A61] font-bold rounded-xs">
+                <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 bg-[#F5EFE6] text-[#627067] font-bold rounded-xs">
                   {selectedNode.type}
                 </span>
                 <span
@@ -698,8 +698,8 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                     selectedNode.status === 'OK' ||
                     selectedNode.status === 'READY' ||
                     selectedNode.status === 'Verified Metadata'
-                      ? 'bg-[#416C49]/15 text-[#416C49]'
-                      : 'bg-[#C04E2A]/15 text-[#C04E2A]'
+                      ? 'bg-[#24483C]/15 text-[#24483C]'
+                      : 'bg-[#C47B5A]/15 text-[#C47B5A]'
                   }`}
                 >
                   {selectedNode.status}
@@ -708,39 +708,39 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
 
               {/* Title & Sublabel */}
               <div>
-                <h4 className="font-serif text-sm font-bold text-[#351D1D] leading-snug">
+                <h4 className="font-serif text-sm font-bold text-[#252E29] leading-snug">
                   {selectedNode.label}
                 </h4>
-                <p className="text-[11px] text-[#786A61] mt-1 font-mono">
+                <p className="text-[11px] text-[#627067] mt-1 font-mono">
                   {selectedNode.sublabel}
                 </p>
               </div>
 
               {/* Node-specific metadata */}
               {selectedNode.type === 'CLAIM' && selectedNode.metadata && (
-                <div className="p-3.5 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs space-y-2.5">
-                  <span className="text-[9px] font-mono uppercase text-[#786A61] font-bold block">
+                <div className="p-3.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-xs space-y-2.5">
+                  <span className="text-[9px] font-mono uppercase text-[#627067] font-bold block">
                     Verbatim Evidence Quote
                   </span>
-                  <p className="text-[11px] italic text-[#351D1D] leading-relaxed">
+                  <p className="text-[11px] italic text-[#252E29] leading-relaxed">
                     "{selectedNode.metadata.exact_supporting_quote || selectedNode.metadata.claim_text}"
                   </p>
-                  <div className="pt-2 border-t border-[#E6CBBD] space-y-1 text-[10px] font-mono text-[#786A61]">
+                  <div className="pt-2 border-t border-[#E3E9E3] space-y-1 text-[10px] font-mono text-[#627067]">
                     <div className="flex justify-between">
                       <span>Metric:</span>
-                      <span className="font-semibold text-[#351D1D]">
+                      <span className="font-semibold text-[#252E29]">
                         {selectedNode.metadata.numbers_and_units || 'N/A'}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span>Cohort:</span>
-                      <span className="font-semibold text-[#351D1D]">
+                      <span className="font-semibold text-[#252E29]">
                         {selectedNode.metadata.population || 'Adults'}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span>Design:</span>
-                      <span className="font-semibold text-[#351D1D]">
+                      <span className="font-semibold text-[#252E29]">
                         {selectedNode.metadata.study_design || 'Clinical Trial'}
                       </span>
                     </div>
@@ -749,14 +749,14 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
               )}
 
               {selectedNode.type === 'PASSAGE' && selectedNode.metadata && (
-                <div className="p-3.5 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs space-y-2">
-                  <span className="text-[9px] font-mono uppercase text-[#786A61] font-bold block">
+                <div className="p-3.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-xs space-y-2">
+                  <span className="text-[9px] font-mono uppercase text-[#627067] font-bold block">
                     Extracted PDF Verbatim Text
                   </span>
-                  <p className="text-[11px] text-[#351D1D] leading-relaxed">
+                  <p className="text-[11px] text-[#252E29] leading-relaxed">
                     "{selectedNode.metadata.verbatim_text}"
                   </p>
-                  <div className="pt-2 border-t border-[#E6CBBD] flex justify-between text-[10px] font-mono text-[#786A61]">
+                  <div className="pt-2 border-t border-[#E3E9E3] flex justify-between text-[10px] font-mono text-[#627067]">
                     <span>Page {selectedNode.metadata.pdf_page_index}</span>
                     <span>Section: {selectedNode.metadata.section}</span>
                   </div>
@@ -764,28 +764,28 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
               )}
 
               {selectedNode.type === 'VALIDATION_CHECK' && (
-                <div className="p-3.5 bg-[#416C49]/10 border border-[#416C49]/30 rounded-xs space-y-2">
-                  <div className="flex items-center gap-1.5 text-[#416C49] font-bold text-xs">
+                <div className="p-3.5 bg-[#24483C]/10 border border-[#24483C]/30 rounded-xs space-y-2">
+                  <div className="flex items-center gap-1.5 text-[#24483C] font-bold text-xs">
                     <ShieldCheck className="w-4 h-4 shrink-0" />
                     <span>Audit Gate Evaluation (12/12 Rules Clean)</span>
                   </div>
-                  <p className="text-[11px] text-[#351D1D] leading-relaxed">
+                  <p className="text-[11px] text-[#252E29] leading-relaxed">
                     This empirical claim has passed deterministic validation checks: zero medical hallucination, verbatim quotation integrity, population specification, and Indian metabolic context calibration.
                   </p>
                 </div>
               )}
 
               {selectedNode.type === 'DELIVERABLE' && (
-                <div className="p-3.5 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs space-y-2.5">
-                  <span className="text-[9px] font-mono uppercase text-[#661414] font-bold block">
+                <div className="p-3.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-xs space-y-2.5">
+                  <span className="text-[9px] font-mono uppercase text-[#24483C] font-bold block">
                     Verified Instagram Deliverable
                   </span>
-                  <p className="text-[11px] text-[#351D1D] leading-relaxed">
+                  <p className="text-[11px] text-[#252E29] leading-relaxed">
                     Synthesized into MOTIVA's calm editorial aesthetic. 100% traceable to peer-reviewed clinical data.
                   </p>
                   <button
                     onClick={onNavigateToStudio}
-                    className="w-full mt-2 py-2 bg-[#661414] hover:bg-[#501010] text-[#F5EBDF] font-semibold text-xs rounded-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                    className="w-full mt-2 py-2 bg-[#24483C] hover:bg-[#1B372D] text-[#EDF3EE] font-semibold text-xs rounded-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
                   >
                     <span>Open in Instagram Studio</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -798,7 +798,7 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                 {selectedNode.type === 'CLAIM' && (
                   <button
                     onClick={() => onNavigateToDesk(selectedNode.entityId)}
-                    className="w-full py-2 bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-xs font-semibold text-[#661414] rounded-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                    className="w-full py-2 bg-[#FFFFFF] hover:bg-[#F2F5F1] border border-[#E3E9E3] text-xs font-semibold text-[#24483C] rounded-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
                   >
                     <span>Inspect in Investigation Desk</span>
                     <ExternalLink className="w-3 h-3" />
@@ -807,7 +807,7 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
                 {selectedNode.type === 'PASSAGE' && (
                   <button
                     onClick={() => onNavigateToDesk(undefined, selectedNode.entityId)}
-                    className="w-full py-2 bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-xs font-semibold text-[#661414] rounded-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                    className="w-full py-2 bg-[#FFFFFF] hover:bg-[#F2F5F1] border border-[#E3E9E3] text-xs font-semibold text-[#24483C] rounded-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
                   >
                     <span>View in Source Passage Viewer</span>
                     <BookOpen className="w-3 h-3" />
@@ -819,9 +819,9 @@ export const ProvenanceGraph: React.FC<ProvenanceGraphProps> = ({
         </div>
 
         {/* Footer Info */}
-        <div className="p-4 border-t border-[#E6CBBD] bg-[#FAF6F0] text-[10px] font-mono text-[#786A61] flex items-center justify-between">
+        <div className="p-4 border-t border-[#E3E9E3] bg-[#F7F8F5] text-[10px] font-mono text-[#627067] flex items-center justify-between">
           <span>MOTIVA / provenance</span>
-          <span className="flex items-center gap-1 text-[#416C49] font-bold">
+          <span className="flex items-center gap-1 text-[#24483C] font-bold">
             <CheckCircle2 className="w-3 h-3" />
             100% Deterministic DAG
           </span>

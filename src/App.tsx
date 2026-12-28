@@ -90,7 +90,15 @@ export default function App() {
   // Selection & Inspector State
   const [selectedClaimId, setSelectedClaimId] = useState<string | null>(null);
   const [highlightEvidenceId, setHighlightEvidenceId] = useState<string | null>(null);
+  const [verifyQuery, setVerifyQuery] = useState<string>('');
   const [sqlSyncStatus, setSqlSyncStatus] = useState<'synced' | 'syncing' | 'offline' | 'error'>('synced');
+
+  const handleNavigateToVerify = (query?: string) => {
+    if (query) {
+      setVerifyQuery(query);
+    }
+    setCurrentTab('radar');
+  };
 
   const performSqlSync = React.useCallback(async (token: string) => {
     setSqlSyncStatus('syncing');
@@ -877,7 +885,7 @@ export default function App() {
               <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between text-xs text-red-800">
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
-                  <span>Neon is unavailable. Changes may not have been saved; retry after storage reconnects.</span>
+                  <span>Persistent storage is unavailable. Changes may not have been saved; retry after storage reconnects.</span>
                 </div>
                 {idToken && (
                   <button
@@ -894,7 +902,7 @@ export default function App() {
             {sqlSyncStatus === 'syncing' && (
               <div className="mx-6 mt-4 p-2.5 bg-amber-50/80 border border-amber-200 rounded-lg flex items-center gap-2 text-xs text-amber-800 animate-pulse">
                 <RefreshCw className="w-3.5 h-3.5 text-amber-600 animate-spin" />
-                <span>Synchronizing your account-scoped research records with Neon...</span>
+                <span>Synchronizing your account-scoped research records with cloud storage...</span>
               </div>
             )}
 
@@ -929,6 +937,8 @@ export default function App() {
                 activePaper={activePaper}
                 passages={passages}
                 claims={claims}
+                initialVerifyQuery={verifyQuery}
+                onAddDraftClaim={handleAddClaim}
                 onSwitchPaper={handleSwitchPaper}
                 onDeployToStudio={handleDeployFromRadar}
                 onNavigateToStudio={() => setCurrentTab('studio')}
@@ -951,6 +961,7 @@ export default function App() {
                 onUpdateClaim={handleUpdateClaim}
                 onAddClaim={handleAddClaim}
                 onNavigateToStudio={() => setCurrentTab('studio')}
+                onNavigateToVerify={handleNavigateToVerify}
                 initialSelectedClaimId={selectedClaimId}
                 initialSelectedEvidenceId={highlightEvidenceId}
               />
@@ -983,6 +994,8 @@ export default function App() {
                 onDeletePaper={handleDeletePaper}
                 onSelectPaper={handleSwitchPaper}
                 onNavigateToEvidence={() => setCurrentTab('desk')}
+                onNavigateToVerify={handleNavigateToVerify}
+                onLoadDemo={handleResetDemo}
               />
             )}
 
@@ -996,9 +1009,9 @@ export default function App() {
                   setHighlightEvidenceId(passage.evidence_id);
                   setCurrentTab('desk');
                 }}
-  onNavigateToReview={() => setCurrentTab('review')}
-  onVerifyPassage={handleVerifyPassage}
-  />
+                onNavigateToReview={() => setCurrentTab('review')}
+                onVerifyPassage={handleVerifyPassage}
+              />
             )}
 
             {currentTab === 'review' && (
@@ -1015,6 +1028,7 @@ export default function App() {
                 onBatchUpdateClaims={handleBatchUpdateClaims}
                 onViewSourcePassage={handleViewSourcePassage}
                 onNavigateToStudio={() => setCurrentTab('studio')}
+                onNavigateToVerify={handleNavigateToVerify}
                 onResumeContentGeneration={handleGenerateAllContent}
               />
             )}

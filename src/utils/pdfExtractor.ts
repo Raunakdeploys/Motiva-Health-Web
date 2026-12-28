@@ -46,9 +46,62 @@ async function transcribePageWithAI(page: pdfjsLib.PDFPageProxy, pageNumber: num
   return typeof result.text === 'string' ? result.text.trim() : '';
 }
 
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function reconstructPageLines(contentItems: any[]): string {
+  const lines: { y: number; parts: { x: number; str: string }[] }[] = [];
+  for (const item of contentItems) {
+    if (!item || !('str' in item) || !item.str.trim()) continue;
+    const y = Math.round(item.transform?.[5] ?? 0);
+    const x = Math.round(item.transform?.[4] ?? 0);
+    const existing = lines.find((l) => Math.abs(l.y - y) <= 2.5);
+    if (existing) {
+      existing.parts.push({ x, str: item.str });
+    } else {
+      lines.push({ y, parts: [{ x, str: item.str }] });
+    }
+  }
+  return lines
+    .sort((a, b) => b.y - a.y)
+    .map((line) =>
+      line.parts
+        .sort((a, b) => a.x - b.x)
+        .map((p) => p.str)
+        .join(' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    )
+    .filter(Boolean)
+    .join('\n');
+}
+
+function classifySection(text: string, pageNumber: number): EvidencePassage['section'] {
+  const head = text.slice(0, 350).toLowerCase();
+  const full = text.toLowerCase();
+  if (/^\s*abstract\b|\nabstract\b/.test(head)) return 'Abstract';
+  if (/^\s*(materials and )?methods?\b|\n(materials and )?methods?\b|\bstudy design\b/.test(head)) return 'Methods';
+  if (/^\s*results?\b|\nresults?\b|\bfindings\b/.test(head)) return 'Results';
+  if (/^\s*discussion\b|\ndiscussion\b|\bconclusions?\b/.test(head)) return 'Discussion';
+  if (/\blimitations?\b|\bstrengths and limitations\b/.test(head)) return 'Limitations';
+  if (/^\s*introduction\b|\nintroduction\b|\bbackground\b/.test(head)) return 'Introduction';
+  if (pageNumber === 1) return 'Abstract';
+  if (/\blimitations?\b/.test(full)) return 'Limitations';
+  if (/\btable\s+\d|\b95%\s*ci\b|\bp\s*[<=>]\s*0?\.\d+/.test(full)) return 'Results';
+  if (/\brandomiz|\bdouble-blind|\bparticipants\b/.test(full)) return 'Methods';
+  return 'Other';
+}
+
 /**
  * Extracts structured evidence passages and metadata from a PDF file.
- * Resilient multi-tier strategy: PDF.js -> Server /api/parse-pdf -> Raw Stream Scanner -> Manual template
+ * Strategy: PDF.js (with metadata & line preservation) -> optional AI OCR for scanned pages -> Server /api/parse-pdf fallback -> Honest error passage
  */
 export async function extractPdfDocument(
   file: File,
@@ -58,21 +111,21 @@ export async function extractPdfDocument(
   const paperId = 'paper_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
   const warnings: string[] = [];
 
-  onProgress?.(5, 'Reading file buffer into memory...');
+  onProgress?.(5, 'Reading PDF file...');
   const arrayBuffer = await file.arrayBuffer();
 
-  onProgress?.(15, 'Initializing PDF parser engine...');
+  onProgress?.(15, 'Initializing PDF parser...');
   let pdfDoc: pdfjsLib.PDFDocumentProxy | null = null;
   let pdfJsFailed = false;
 
   try {
     const loadingTask = pdfjsLib.getDocument({
-      data: new Uint8Array(arrayBuffer),
+      data: new Uint8Array(arrayBuffer.slice(0)),
       useWorkerFetch: true,
     });
     pdfDoc = await loadingTask.promise;
   } catch (err: any) {
-    console.warn('Standard PDF.js worker load threw error, attempting server fallback:', err);
+    console.warn('PDF.js could not open document, trying server fallback:', err?.message || err);
     pdfJsFailed = true;
   }
 
@@ -80,6 +133,21 @@ export async function extractPdfDocument(
   if (pdfDoc && !pdfJsFailed) {
     try {
       const numPages = pdfDoc.numPages;
+      let pdfMetaTitle = '';
+      let pdfMetaAuthor = '';
+      try {
+        const meta = await pdfDoc.getMetadata();
+        const info = (meta?.info || {}) as Record<string, any>;
+        if (typeof info.Title === 'string' && info.Title.trim().length > 6) {
+          pdfMetaTitle = info.Title.trim();
+        }
+        if (typeof info.Author === 'string' && info.Author.trim().length > 2) {
+          pdfMetaAuthor = info.Author.trim();
+        }
+      } catch {
+        // Optional metadata read
+      }
+
       if (numPages > 0) {
         const passages: EvidencePassage[] = [];
         let scannedPagesCount = 0;
@@ -93,13 +161,9 @@ export async function extractPdfDocument(
           try {
             const page = await pdfDoc.getPage(i);
             const textContent = await page.getTextContent();
-            const strings = textContent.items
-              .map((item: any) => ('str' in item ? item.str : ''))
-              .filter(Boolean);
-
-            const pageText = strings.join(' ').replace(/\s{2,}/g, ' ').trim();
+            const pageText = reconstructPageLines(textContent.items as any[]);
             let passageText = pageText;
-            const charCount = pageText.length;
+            const charCount = pageText.replace(/\s+/g, '').length;
             let extractionStatus: EvidencePassage['extraction_status'] = 'OK';
 
             if (charCount < 20) {
@@ -114,54 +178,39 @@ export async function extractPdfDocument(
             if (options.useAiOcr && charCount < 150) {
               if (ocrPagesAttempted >= 20) {
                 if (ocrPagesAttempted === 20) {
-                  warnings.push('AI OCR was limited to 20 pages for this document. Remaining low-text pages need manual review.');
+                  warnings.push('AI OCR is limited to 20 pages per document. Review remaining pages manually.');
                   ocrPagesAttempted++;
                 }
               } else {
                 ocrPagesAttempted++;
-                onProgress?.(percent, `Transcribing low-text page ${i} of ${numPages}...`);
+                onProgress?.(percent, `Running OCR on low-text page ${i} of ${numPages}...`);
                 try {
                   const transcribedText = await transcribePageWithAI(page, i);
                   if (transcribedText.length >= 20) {
                     passageText = transcribedText;
                     extractionStatus = 'OCR_UNVERIFIED';
-                    warnings.push(`Page ${i} was transcribed with AI OCR and needs source verification.`);
+                    warnings.push(`Page ${i} was transcribed with AI OCR — verify against the original PDF.`);
                   }
                 } catch (ocrError) {
                   const reason = ocrError instanceof Error ? ocrError.message : 'OCR service unavailable.';
-                  warnings.push(`Page ${i} could not be transcribed: ${reason}`);
+                  warnings.push(`Page ${i} OCR skipped: ${reason}`);
                 }
               }
             }
 
             fullAccumulatedText += '\n\n' + passageText;
 
-            let section: EvidencePassage['section'] = 'Other';
-            const lower = passageText.toLowerCase();
-            if (i === 1 || lower.includes('abstract') || lower.includes('background')) {
-              section = 'Abstract';
-            } else if (lower.includes('methods') || lower.includes('methodology') || lower.includes('study design')) {
-              section = 'Methods';
-            } else if (lower.includes('results') || lower.includes('findings') || lower.includes('table ') || lower.includes('figure ')) {
-              section = 'Results';
-            } else if (lower.includes('discussion') || lower.includes('conclusion')) {
-              section = 'Discussion';
-            } else if (lower.includes('limitations') || lower.includes('competing interests')) {
-              section = 'Limitations';
-            } else if (lower.includes('introduction')) {
-              section = 'Introduction';
-            }
-
             passages.push({
               evidence_id: `ev_${paperId}_p${i}`,
               paper_id: paperId,
               pdf_page_index: i,
               printed_page_label_if_known: `p. ${i}`,
-              section,
-              verbatim_text: passageText || '[No searchable text layer on this page. Enable AI OCR or review the original PDF.]',
+              section: classifySection(passageText, i),
+              verbatim_text: passageText || '[No searchable text layer on this page. Enable AI OCR (requires server key) or paste the excerpt manually.]',
               extraction_status: extractionStatus,
               char_count: passageText.length,
             });
+            page.cleanup();
           } catch (pageErr: any) {
             warnings.push(`Page ${i} extraction fault: ${pageErr?.message || 'Text stream issue'}`);
             passages.push({
@@ -170,17 +219,19 @@ export async function extractPdfDocument(
               pdf_page_index: i,
               printed_page_label_if_known: `p. ${i}`,
               section: 'Other',
-              verbatim_text: '[Unable to read text layer for page ' + i + ']',
+              verbatim_text: `[Unable to read text layer for page ${i}]`,
               extraction_status: 'NO_TEXT',
               char_count: 0,
             });
           }
         }
 
+        await (pdfDoc as { destroy?: () => Promise<void> }).destroy?.();
         onProgress?.(95, 'Preparing page-anchored evidence...');
         if (scannedPagesCount > 0 && !options.useAiOcr) {
-          warnings.push('Some pages need OCR. Enable AI OCR and re-upload to transcribe them; review every transcription against the source PDF.');
+          warnings.push('Some pages had little or no text. Enable AI OCR and re-upload, or paste key excerpts manually.');
         }
+
         return buildPaperResult(
           paperId,
           file.name,
@@ -189,15 +240,48 @@ export async function extractPdfDocument(
           fullAccumulatedText,
           passages,
           warnings,
-          scannedPagesCount > 0
+          scannedPagesCount > 0,
+          { metaTitle: pdfMetaTitle, metaAuthor: pdfMetaAuthor }
         );
       }
     } catch (e) {
-      console.warn('PDF.js loop failed, proceeding to backend/stream fallback:', e);
+      console.warn('PDF.js loop failed, trying server fallback:', e);
     }
   }
 
-  // Tier 4: Scanned/unreadable file graceful fallback with clear explanation
+  // Tier 2: Real server /api/parse-pdf fallback (if under 18 MB)
+  if (file.size <= 18 * 1024 * 1024) {
+    try {
+      onProgress?.(55, 'Attempting server-side PDF extraction...');
+      const base64 = arrayBufferToBase64(arrayBuffer);
+      const response = await authenticatedApiFetch('/api/parse-pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, base64 }),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data?.paper && Array.isArray(data?.passages) && data.passages.length > 0) {
+          onProgress?.(100, 'Server PDF extraction complete.');
+          return {
+            paper: data.paper,
+            passages: data.passages,
+            warnings: data.paper.extraction_warnings || [],
+            hasScannedPages: Boolean(data.paper.has_unreadable_pages),
+          };
+        }
+      } else {
+        const errData = await response.json().catch(() => ({}));
+        if (errData?.error) warnings.push(errData.error);
+      }
+    } catch (serverErr) {
+      warnings.push(serverErr instanceof Error ? serverErr.message : 'Server PDF fallback unavailable.');
+    }
+  } else {
+    warnings.push('File exceeds the 18 MB server fallback limit.');
+  }
+
+  // Tier 3: Honest fallback explaining next step
   const fallbackPassages: EvidencePassage[] = [
     {
       evidence_id: `ev_${paperId}_p1`,
@@ -205,13 +289,14 @@ export async function extractPdfDocument(
       pdf_page_index: 1,
       printed_page_label_if_known: 'p. 1',
       section: 'Abstract',
-      verbatim_text: '[PDF could not be parsed in this browser. Paste a verified excerpt or try another copy.]',
+      verbatim_text: '[PDF could not be parsed automatically. Switch to "Paste Text" or "Import URL / DOI" to bring in verified excerpts.]',
       extraction_status: 'NO_TEXT',
       char_count: 0,
     },
   ];
-
-  warnings.push('This PDF appears to be a scanned image or restricted format. Use the "Paste Text" option to input key excerpts.');
+  if (!warnings.length) {
+    warnings.push('This PDF appears to be scanned, encrypted, or restricted. Use "Paste Text" or "Import URL / DOI" instead.');
+  }
 
   return buildPaperResult(paperId, file.name, file.size, 1, file.name, fallbackPassages, warnings, true);
 }
@@ -224,33 +309,48 @@ function buildPaperResult(
   fullText: string,
   passages: EvidencePassage[],
   warnings: string[],
-  hasScannedPages: boolean
+  hasScannedPages: boolean,
+  metaHints: { metaTitle?: string; metaAuthor?: string } = {}
 ): ExtractionResult {
   const doiMatch = fullText.match(/\b10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+\b/);
-  const foundDoi = doiMatch ? doiMatch[0].replace(/[.;,)]$/, '') : '';
+  const foundDoi = doiMatch ? doiMatch[0].replace(/[.;,)]+$/, '') : '';
 
-  let detectedJournal = 'Peer-Reviewed Scientific Journal';
-  if (/lancet/i.test(fullText)) detectedJournal = 'The Lancet';
-  else if (/new england journal of medicine|nejm/i.test(fullText)) detectedJournal = 'New England Journal of Medicine';
-  else if (/jama\b|journal of the american medical/i.test(fullText)) detectedJournal = 'JAMA';
+  let detectedJournal = 'Not detected';
+  if (/\bthe lancet\b|lancet diabetes/i.test(fullText)) detectedJournal = 'The Lancet';
+  else if (/new england journal of medicine|\bnejm\b/i.test(fullText)) detectedJournal = 'New England Journal of Medicine';
+  else if (/\bjama\b|journal of the american medical/i.test(fullText)) detectedJournal = 'JAMA';
   else if (/nature medicine/i.test(fullText)) detectedJournal = 'Nature Medicine';
   else if (/cell metabolism/i.test(fullText)) detectedJournal = 'Cell Metabolism';
-  else if (/bmj\b|british medical journal/i.test(fullText)) detectedJournal = 'The BMJ';
-  else if (/american journal of clinical nutrition/i.test(fullText)) detectedJournal = 'Am J Clin Nutr';
+  else if (/\bbmj\b|british medical journal/i.test(fullText)) detectedJournal = 'The BMJ';
+  else if (/american journal of clinical nutrition|\bajcn\b/i.test(fullText)) detectedJournal = 'Am J Clin Nutr';
+  else if (/diabetes care/i.test(fullText)) detectedJournal = 'Diabetes Care';
 
-  const yearMatch = fullText.match(/\b(19\d{2}|20\d{2})\b/);
-  const detectedYear = yearMatch ? yearMatch[0] : new Date().getFullYear().toString();
+  // Prefer year in first page header (before references) over random citations
+  const firstPageText = passages[0]?.verbatim_text || fullText.slice(0, 2500);
+  const currentYear = new Date().getFullYear() + 1;
+  const headerYears = [...firstPageText.matchAll(/\b(19[89]\d|20[0-3]\d)\b/g)]
+    .map((m) => parseInt(m[1], 10))
+    .filter((y) => y >= 1980 && y <= currentYear);
+  const detectedYear = headerYears.length > 0 ? String(Math.max(...headerYears)) : 'Not detected';
 
-  const cleanBaseName = filename.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ');
-  const firstParagraph = fullText.trim().split('\n')[0] || cleanBaseName;
-  const detectedTitle = firstParagraph.length > 20 && firstParagraph.length < 180 ? firstParagraph : cleanBaseName;
+  const cleanBaseName = filename.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+  const candidateLines = firstPageText
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 18 && l.length <= 200)
+    .filter((l) => !/^(downloaded from|copyright|doi:|http|www\.|original article|research article|open access|vol\.|volume|issn|received|accepted)/i.test(l));
+
+  const detectedTitle =
+    metaHints.metaTitle && !/microsoft word|untitled|acrobat/i.test(metaHints.metaTitle)
+      ? metaHints.metaTitle
+      : candidateLines[0] || cleanBaseName;
 
   const paper: PaperRecord = {
     paper_id: paperId,
     title: detectedTitle,
-    authors: 'Not extracted — verify manually',
-    journal: detectedJournal === 'Peer-Reviewed Scientific Journal' ? 'Not detected' : detectedJournal,
-    year: yearMatch ? detectedYear : 'Not detected',
+    authors: metaHints.metaAuthor || 'Not extracted — verify manually',
+    journal: detectedJournal,
+    year: detectedYear,
     doi: foundDoi,
     is_metadata_verified: false,
     filename,
@@ -309,7 +409,7 @@ export async function extractPdfPagesForResearch(
     pages.push({ page: i, text: text.slice(0, 60_000), method });
     page.cleanup();
   }
-  await pdfDoc.destroy();
+  await (pdfDoc as { destroy?: () => Promise<void> }).destroy?.();
   return { pageCount: pages.length, pages, warnings };
 }
 

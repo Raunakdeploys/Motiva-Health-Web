@@ -35,3 +35,28 @@ export const requireAuth = async (
     return res.status(401).json({ error: 'Unauthorized: Invalid token session. Please sign in again.' });
   }
 };
+
+export const attachOptionalAuth = async (
+  req: AuthRequest,
+  _res: Response,
+  next: NextFunction
+) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return next();
+  }
+  const token = authHeader.split('Bearer ')[1]?.trim();
+  if (!token) return next();
+
+  try {
+    const decodedToken = await adminAuth.verifyIdToken(token);
+    if (decodedToken.uid) {
+      decodedToken.userKey = decodedToken.uid;
+      req.user = decodedToken;
+    }
+  } catch {
+    // Guest fallback on optional routes only; strict routes use requireAuth.
+  }
+  return next();
+};
+

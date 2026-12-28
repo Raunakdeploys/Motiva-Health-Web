@@ -171,23 +171,23 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
   const displayedError = localError || authError;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#351D1D]/60 backdrop-blur-xs">
-      <div className="relative w-full max-w-md bg-[#FFFDF9] rounded-xs shadow-2xl overflow-hidden border border-[#E6CBBD] animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#252E29]/60 backdrop-blur-xs">
+      <div className="relative w-full max-w-md bg-[#FFFFFF] rounded-xs shadow-2xl overflow-hidden border border-[#E3E9E3] animate-in fade-in zoom-in-95 duration-150">
         {/* Header Bar */}
-        <div className="px-6 pt-5 pb-4 flex items-center justify-between border-b border-[#E6CBBD] bg-[#FAF6F0]">
+        <div className="px-6 pt-5 pb-4 flex items-center justify-between border-b border-[#E3E9E3] bg-[#F7F8F5]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xs bg-[#661414] text-[#F5EBDF] flex items-center justify-center font-serif italic font-bold text-base shadow-xs">
+            <div className="w-8 h-8 rounded-xs bg-[#24483C] text-[#EDF3EE] flex items-center justify-center font-serif italic font-bold text-base shadow-xs">
               s
             </div>
             <div>
-              <h2 className="text-sm font-serif font-bold text-[#351D1D] leading-tight">MOTIVA Evidence Studio</h2>
-              <p className="text-[11px] font-mono text-[#786A61]">Clinical Research Identity & Database</p>
+              <h2 className="text-sm font-serif font-bold text-[#252E29] leading-tight">MOTIVA Evidence Studio</h2>
+              <p className="text-[11px] font-mono text-[#627067]">Clinical Research Identity & Database</p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="text-[#786A61] hover:text-[#351D1D] p-1.5 rounded-xs hover:bg-[#E6CBBD]/40 transition-colors cursor-pointer"
+            className="text-[#627067] hover:text-[#252E29] p-1.5 rounded-xs hover:bg-[#E3E9E3]/40 transition-colors cursor-pointer"
             title="Close"
           >
             <X className="w-4 h-4" />
@@ -200,19 +200,19 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
             /* 1. Signed-in Profile View */
             <div className="space-y-4">
               <div className="text-center space-y-1.5">
-                <div className="w-16 h-16 mx-auto rounded-full bg-[#661414] text-[#F5EBDF] flex items-center justify-center text-2xl font-bold font-serif shadow-md border-2 border-[#FFFDF9] overflow-hidden">
+                <div className="w-16 h-16 mx-auto rounded-full bg-[#24483C] text-[#EDF3EE] flex items-center justify-center text-2xl font-bold font-serif shadow-md border-2 border-[#FFFFFF] overflow-hidden">
                   {user.photoURL ? (
                     <img src={user.photoURL} alt={user.displayName || 'User'} className="w-full h-full object-cover" />
                   ) : (
                     (user.displayName || user.email || 'U')[0].toUpperCase()
                   )}
                 </div>
-                <h3 className="text-base font-serif font-bold text-[#351D1D] pt-1">
+                <h3 className="text-base font-serif font-bold text-[#252E29] pt-1">
                   {user.displayName || 'Clinical Reviewer'}
                 </h3>
-                <p className="text-xs text-[#786A61] font-mono truncate">{user.email || 'Anonymous Guest'}</p>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xs bg-[#416C49]/15 text-[#416C49] text-[11px] font-bold border border-[#416C49]/30 mt-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#416C49]" />
+                <p className="text-xs text-[#627067] font-mono truncate">{user.email || 'Anonymous Guest'}</p>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xs bg-[#24483C]/15 text-[#24483C] text-[11px] font-bold border border-[#24483C]/30 mt-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#24483C]" />
                   <span>
                     {user.provider === 'google-gis'
                       ? 'Google Identity Verified'
@@ -226,26 +226,26 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
               </div>
 
               {/* Database Provenance Box */}
-              <div className="p-3.5 bg-[#FAF6F0] rounded-xs border border-[#E6CBBD] space-y-2 text-xs">
-                <div className="flex items-center gap-2 text-[#786A61]">
-                  <Database className="w-4 h-4 text-[#C04E2A] shrink-0" />
+              <div className="p-3.5 bg-[#F7F8F5] rounded-xs border border-[#E3E9E3] space-y-2 text-xs">
+                <div className="flex items-center gap-2 text-[#627067]">
+                  <Database className="w-4 h-4 text-[#C47B5A] shrink-0" />
                   <span className="truncate">
                     Account ID:{' '}
-                    <strong className="font-mono text-[#351D1D]">
+                    <strong className="font-mono text-[#252E29]">
                       users/{user.uid}/
                     </strong>
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-[#416C49] font-bold">
-                  <CheckCircle2 className="w-4 h-4 text-[#416C49] shrink-0" />
-                  <span>Neon account storage ({sqlSyncStatus})</span>
+                <div className="flex items-center gap-2 text-[#24483C] font-bold">
+                  <CheckCircle2 className="w-4 h-4 text-[#24483C] shrink-0" />
+                  <span>Cloud account storage ({sqlSyncStatus})</span>
                 </div>
               </div>
 
               <div className="pt-2 flex flex-col gap-2">
                 <button
                   onClick={onClose}
-                  className="w-full py-2.5 px-4 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs transition-colors cursor-pointer text-center"
+                  className="w-full py-2.5 px-4 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs transition-colors cursor-pointer text-center"
                 >
                   Continue to Evidence Studio
                 </button>
@@ -253,9 +253,9 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                   onClick={async () => {
                     await signOutUser();
                   }}
-                  className="w-full py-2 px-4 border border-[#E6CBBD] bg-[#FFFDF9] hover:bg-[#FAF6F0] text-[#351D1D] text-xs font-medium rounded-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                  className="w-full py-2 px-4 border border-[#E3E9E3] bg-[#FFFFFF] hover:bg-[#F7F8F5] text-[#252E29] text-xs font-medium rounded-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                 >
-                  <LogOut className="w-3.5 h-3.5 text-[#786A61]" />
+                  <LogOut className="w-3.5 h-3.5 text-[#627067]" />
                   <span>Switch account / Sign out</span>
                 </button>
               </div>
@@ -264,7 +264,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
             /* 2. Authentication Tabs & Forms */
             <div className="space-y-4">
               {/* Tabs Switcher */}
-              <div className="flex rounded-xs bg-[#FAF6F0] p-1 text-xs font-medium border border-[#E6CBBD]">
+              <div className="flex rounded-xs bg-[#F7F8F5] p-1 text-xs font-medium border border-[#E3E9E3]">
                 <button
                   type="button"
                   onClick={() => {
@@ -273,8 +273,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                   }}
                   className={`flex-1 py-1.5 rounded-xs text-center transition-all cursor-pointer ${
                     activeTab === 'google'
-                      ? 'bg-[#FFFDF9] text-[#661414] font-bold shadow-xs'
-                      : 'text-[#786A61] hover:text-[#351D1D]'
+                      ? 'bg-[#FFFFFF] text-[#24483C] font-bold shadow-xs'
+                      : 'text-[#627067] hover:text-[#252E29]'
                   }`}
                 >
                   Google GIS
@@ -287,8 +287,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                   }}
                   className={`flex-1 py-1.5 rounded-xs text-center transition-all cursor-pointer ${
                     activeTab === 'email'
-                      ? 'bg-[#FFFDF9] text-[#661414] font-bold shadow-xs'
-                      : 'text-[#786A61] hover:text-[#351D1D]'
+                      ? 'bg-[#FFFFFF] text-[#24483C] font-bold shadow-xs'
+                      : 'text-[#627067] hover:text-[#252E29]'
                   }`}
                 >
                   Email
@@ -301,8 +301,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                   }}
                   className={`flex-1 py-1.5 rounded-xs text-center transition-all cursor-pointer ${
                     activeTab === 'guest'
-                      ? 'bg-[#FFFDF9] text-[#661414] font-bold shadow-xs'
-                      : 'text-[#786A61] hover:text-[#351D1D]'
+                      ? 'bg-[#FFFFFF] text-[#24483C] font-bold shadow-xs'
+                      : 'text-[#627067] hover:text-[#252E29]'
                   }`}
                 >
                   1-Click Guest
@@ -311,8 +311,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
 
               {/* Error Message Alert */}
               {displayedError && (
-                <div className="p-3 bg-[#661414]/10 border border-[#661414]/30 rounded-xs text-xs text-[#661414] flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-[#661414] shrink-0 mt-0.5" />
+                <div className="p-3 bg-[#24483C]/10 border border-[#24483C]/30 rounded-xs text-xs text-[#24483C] flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-[#24483C] shrink-0 mt-0.5" />
                   <div className="flex-1">
                     <p>{displayedError}</p>
                   </div>
@@ -323,8 +323,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
               {activeTab === 'google' && (
                 <div className="space-y-3 pt-1">
                   <div className="text-center space-y-1">
-                    <h3 className="text-sm font-serif font-bold text-[#351D1D]">Sign in with Google</h3>
-                    <p className="text-xs text-[#786A61]">
+                    <h3 className="text-sm font-serif font-bold text-[#252E29]">Sign in with Google</h3>
+                    <p className="text-xs text-[#627067]">
                       Your account is verified by Firebase before any cloud data is accessed.
                     </p>
                   </div>
@@ -333,11 +333,11 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                     type="button"
                     onClick={handlePopupClick}
                     disabled={isSubmitting || authLoading}
-                    className="w-full rounded-xs border border-[#E6CBBD] bg-[#FFFDF9] px-4 py-2.5 text-xs font-semibold text-[#351D1D] transition-colors hover:bg-[#FAF6F0] disabled:opacity-50"
+                    className="w-full rounded-xs border border-[#E3E9E3] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-[#252E29] transition-colors hover:bg-[#F7F8F5] disabled:opacity-50"
                   >
                     Try Google account chooser
                   </button>
-                  <p className="text-center text-[11px] leading-relaxed text-[#786A61]">
+                  <p className="text-center text-[11px] leading-relaxed text-[#627067]">
                     If sign-in is unavailable, ask the project owner to enable this provider in Firebase Authentication.
                   </p>
                 </div>
@@ -347,13 +347,13 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
               {activeTab === 'email' && (
                 <form onSubmit={handleEmailSubmit} className="space-y-3 pt-1">
                   <div className="flex justify-between items-center mb-1">
-                    <span className="text-xs font-serif font-bold text-[#351D1D]">
+                    <span className="text-xs font-serif font-bold text-[#252E29]">
                       {isSignUp ? 'Create your reviewer account' : 'Sign in with email'}
                     </span>
                     <button
                       type="button"
                       onClick={() => setIsSignUp(!isSignUp)}
-                      className="text-[11px] text-[#661414] hover:underline font-bold cursor-pointer font-mono"
+                      className="text-[11px] text-[#24483C] hover:underline font-bold cursor-pointer font-mono"
                     >
                       {isSignUp ? 'Have an account? Sign In' : 'New? Create account'}
                     </button>
@@ -361,46 +361,46 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
 
                   {isSignUp && (
                     <div>
-                      <label className="block text-[10px] font-mono uppercase text-[#786A61] font-bold mb-1">Full Name</label>
+                      <label className="block text-[10px] font-mono uppercase text-[#627067] font-bold mb-1">Full Name</label>
                       <div className="relative">
-                        <User className="w-4 h-4 text-[#786A61] absolute left-3 top-2.5" />
+                        <User className="w-4 h-4 text-[#627067] absolute left-3 top-2.5" />
                         <input
                           type="text"
                           value={displayName}
                           onChange={(e) => setDisplayName(e.target.value)}
                           placeholder="Dr. Raunak Roy"
-                          className="w-full pl-9 pr-3 py-2 text-xs bg-[#FAF6F0] border border-[#E6CBBD] text-[#351D1D] rounded-xs focus:outline-hidden focus:border-[#661414]"
+                          className="w-full pl-9 pr-3 py-2 text-xs bg-[#F7F8F5] border border-[#E3E9E3] text-[#252E29] rounded-xs focus:outline-hidden focus:border-[#24483C]"
                         />
                       </div>
                     </div>
                   )}
 
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-[#786A61] font-bold mb-1">Email address</label>
+                    <label className="block text-[10px] font-mono uppercase text-[#627067] font-bold mb-1">Email address</label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-[#786A61] absolute left-3 top-2.5" />
+                      <Mail className="w-4 h-4 text-[#627067] absolute left-3 top-2.5" />
                       <input
                         type="email"
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="topmostproffesor234@gmail.com"
-                        className="w-full pl-9 pr-3 py-2 text-xs bg-[#FAF6F0] border border-[#E6CBBD] text-[#351D1D] rounded-xs focus:outline-hidden focus:border-[#661414]"
+                        placeholder="reviewer@clinic.org"
+                        className="w-full pl-9 pr-3 py-2 text-xs bg-[#F7F8F5] border border-[#E3E9E3] text-[#252E29] rounded-xs focus:outline-hidden focus:border-[#24483C]"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-mono uppercase text-[#786A61] font-bold mb-1">Password</label>
+                    <label className="block text-[10px] font-mono uppercase text-[#627067] font-bold mb-1">Password</label>
                     <div className="relative">
-                      <Lock className="w-4 h-4 text-[#786A61] absolute left-3 top-2.5" />
+                      <Lock className="w-4 h-4 text-[#627067] absolute left-3 top-2.5" />
                       <input
                         type="password"
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full pl-9 pr-3 py-2 text-xs bg-[#FAF6F0] border border-[#E6CBBD] text-[#351D1D] rounded-xs focus:outline-hidden focus:border-[#661414]"
+                        className="w-full pl-9 pr-3 py-2 text-xs bg-[#F7F8F5] border border-[#E3E9E3] text-[#252E29] rounded-xs focus:outline-hidden focus:border-[#24483C]"
                       />
                     </div>
                   </div>
@@ -408,7 +408,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                   <button
                     type="submit"
                     disabled={isSubmitting || authLoading || !email.trim() || !password}
-                    className="w-full py-2.5 px-4 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 mt-2"
+                    className="w-full py-2.5 px-4 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 mt-2"
                   >
                     {isSubmitting ? (
                       <>
@@ -428,12 +428,12 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
               {/* TAB 3: 1-Click Guest / Demo Mode */}
               {activeTab === 'guest' && (
                 <div className="space-y-4 pt-1">
-                  <div className="p-4 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs space-y-2">
-                    <div className="flex items-center gap-2 text-[#661414] font-bold text-xs">
-                      <Sparkles className="w-4 h-4 text-[#C04E2A]" />
+                  <div className="p-4 bg-[#F7F8F5] border border-[#E3E9E3] rounded-xs space-y-2">
+                    <div className="flex items-center gap-2 text-[#24483C] font-bold text-xs">
+                      <Sparkles className="w-4 h-4 text-[#C47B5A]" />
                       <span>Instant 1-Click Demo Sandbox</span>
                     </div>
-                    <p className="text-[11px] text-[#786A61] leading-relaxed">
+                    <p className="text-[11px] text-[#627067] leading-relaxed">
                       Explore the studio immediately with pre-loaded metabolic clinical trials, claim ledgers, and social carousels without entering credentials.
                     </p>
                   </div>
@@ -442,7 +442,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
                     type="button"
                     onClick={handleGuestClick}
                     disabled={isSubmitting || authLoading}
-                    className="w-full py-2.5 px-4 bg-[#416C49] hover:bg-[#34583b] text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                    className="w-full py-2.5 px-4 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
                   >
                     {isSubmitting ? (
                       <>
@@ -460,12 +460,12 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
               )}
 
               {/* Footer Notice */}
-              <div className="pt-3 border-t border-[#E6CBBD] flex items-center justify-between text-[11px] text-[#786A61]">
+              <div className="pt-3 border-t border-[#E3E9E3] flex items-center justify-between text-[11px] text-[#627067]">
                 <span className="flex items-center gap-1.5 font-medium">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#416C49]" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#24483C]" />
                   <span>Isolated User Workspace</span>
                 </span>
-                <span className="font-mono text-[10px] text-[#786A61]">
+                <span className="font-mono text-[10px] text-[#627067]">
                   Dual-Auth Active
                 </span>
               </div>

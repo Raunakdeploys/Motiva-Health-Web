@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ClaimRecord, EvidencePassage, PaperRecord } from '../types';
 import {
   CheckCircle2,
@@ -25,245 +25,236 @@ interface ContextInspectorProps {
 export const ContextInspector: React.FC<ContextInspectorProps> = ({
   selectedClaim,
   evidencePassage,
-  activePaper,
   onApproveClaim,
   onFlagClaim,
-  onRejectClaim,
   onEditClaim,
   onClose,
   isOpen,
 }) => {
+  const [showFlagInput, setShowFlagInput] = useState(false);
+  const [flagNote, setFlagNote] = useState('');
+
   if (!isOpen) return null;
 
+  const statusLabel = (s: ClaimRecord['review_status']) => s.replace(/_/g, ' ');
+  const statusColor = (s: ClaimRecord['review_status']) => {
+    if (s === 'HUMAN_APPROVED') return 'text-[#24483C]';
+    if (s === 'FLAGGED') return 'text-[#8D5338]';
+    if (s === 'BLOCKED' || s === 'REJECTED') return 'text-[#9B2C2C]';
+    return 'text-[#627067]';
+  };
+
   return (
-    <aside className="w-full lg:w-[320px] shrink-0 bg-[#FFFDF9] border-l border-[#E6CBBD] flex flex-col h-full overflow-y-auto">
-      {/* Inspector Header */}
-      <div className="h-14 px-4 border-b border-[#E6CBBD] flex items-center justify-between shrink-0 bg-[#FAF6F0]">
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-mono uppercase tracking-widest text-[#786A61] font-bold">
-            EVIDENCE INSPECTOR
-          </span>
+    <aside className="w-full lg:w-[320px] shrink-0 bg-white border-l border-[#E3E9E3] flex flex-col h-full overflow-y-auto">
+      <div className="h-14 px-4 border-b border-[#E3E9E3] flex items-center justify-between shrink-0 bg-[#FAFBF9]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[12px] font-semibold text-[#252E29]">Inspector</span>
           {selectedClaim && (
-            <span
-              className={`text-[9px] font-mono px-1.5 py-0.2 rounded-xs font-bold uppercase ${
-                selectedClaim.review_status === 'HUMAN_APPROVED'
-                  ? 'bg-[#416C49]/15 text-[#416C49]'
-                  : selectedClaim.review_status === 'FLAGGED'
-                  ? 'bg-[#C04E2A]/15 text-[#C04E2A]'
-                  : selectedClaim.review_status === 'BLOCKED'
-                  ? 'bg-[#661414]/15 text-[#661414]'
-                  : 'bg-[#E6CBBD]/60 text-[#351D1D]'
-              }`}
-            >
-              {selectedClaim.review_status.replace(/_/g, ' ')}
-            </span>
+            <>
+              <span className="text-[#CBD4CB]">·</span>
+              <span className={`text-[11px] font-medium truncate ${statusColor(selectedClaim.review_status)}`}>
+                {statusLabel(selectedClaim.review_status)}
+              </span>
+            </>
           )}
         </div>
 
         {onClose && (
           <button
+            type="button"
             onClick={onClose}
-            className="text-[#786A61] hover:text-[#351D1D] p-1 cursor-pointer transition-colors"
+            className="text-[#627067] hover:text-[#252E29] p-1 cursor-pointer"
             title="Close inspector"
+            aria-label="Close inspector"
           >
             <X className="w-4 h-4" />
           </button>
         )}
       </div>
 
-      {/* Inspector Body */}
       {selectedClaim ? (
-        <div className="p-4 space-y-4 text-xs text-[#351D1D]">
-          {/* Section 1: The Claim Statement */}
+        <div className="p-4 space-y-5 text-[12.5px] text-[#252E29]">
           <div className="space-y-1.5">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-              EXTRACTED CLAIM STATEMENT
-            </span>
-            <div className="p-3 bg-[#F8F2EB] border-l-2 border-[#661414] text-xs leading-relaxed font-medium rounded-r-xs">
+            <span className="text-[11px] font-medium text-[#627067] block">Claim statement</span>
+            <p className="p-3 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg leading-relaxed font-medium">
               {selectedClaim.claim_text}
-            </div>
+            </p>
           </div>
 
-          {/* Section 2: Verbatim Quoted Source Evidence */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold flex items-center gap-1">
-                <Quote className="w-3 h-3 text-[#C04E2A]" />
-                VERBATIM PAPER QUOTE
+            <div className="flex items-center justify-between text-[11px] text-[#627067]">
+              <span className="font-medium inline-flex items-center gap-1">
+                <Quote className="w-3 h-3 text-[#24483C]" />
+                Supporting quote
               </span>
-              <span className="text-[10px] font-mono text-[#786A61]">
-                {evidencePassage ? `p. ${evidencePassage.pdf_page_index}` : 'Exact text'}
+              <span className="tabular-nums">
+                {evidencePassage ? `p. ${evidencePassage.pdf_page_index}` : 'Unlinked'}
               </span>
             </div>
-
-            <div className="p-3 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs font-serif text-xs italic text-[#351D1D] leading-relaxed">
-              "{selectedClaim.exact_supporting_quote || evidencePassage?.verbatim_text || 'No verbatim quote linked.'}"
-            </div>
-
-            <div className="flex items-center justify-between text-[10px] font-mono text-[#786A61] pt-0.5">
-              <span>Section: {evidencePassage?.section || 'Extracted passage'}</span>
-              <span className="truncate max-w-[130px]">ID: {selectedClaim.evidence_ids[0] || 'Unlinked'}</span>
+            <blockquote className="p-3 bg-[#FAFBF9] border border-[#E3E9E3] rounded-lg font-serif text-[13px] italic leading-relaxed text-[#37423B]">
+              “{selectedClaim.exact_supporting_quote || evidencePassage?.verbatim_text || 'No verbatim quote linked.'}”
+            </blockquote>
+            <div className="flex items-center justify-between text-[11px] text-[#627067]">
+              <span>{evidencePassage?.section || 'Passage'}</span>
+              <span className="font-mono truncate max-w-[140px]">{selectedClaim.evidence_ids[0] || 'none'}</span>
             </div>
           </div>
 
-          {/* Section 3: Study Design & Population Matrix */}
-          <div className="border-t border-[#E6CBBD] pt-3 space-y-2">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-              METHODOLOGY ANCHORS
-            </span>
-
-            <div className="grid grid-cols-2 gap-2 text-[11px]">
-              <div className="p-2 bg-[#F8F2EB] border border-[#E6CBBD] rounded-xs">
-                <span className="text-[9px] font-mono uppercase text-[#786A61] block">Population</span>
-                <span className="font-medium text-[#351D1D] block mt-0.5 leading-tight">
-                  {selectedClaim.population}
-                </span>
+          <div className="border-t border-[#E3E9E3] pt-4 space-y-2.5">
+            <span className="text-[11px] font-medium text-[#627067] block">Methodology</span>
+            <div className="grid grid-cols-2 gap-2 text-[12px]">
+              <div className="p-2.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg">
+                <span className="text-[11px] text-[#627067] block">Population</span>
+                <span className="font-medium block mt-0.5 leading-snug">{selectedClaim.population}</span>
               </div>
-              <div className="p-2 bg-[#F8F2EB] border border-[#E6CBBD] rounded-xs">
-                <span className="text-[9px] font-mono uppercase text-[#786A61] block">Design</span>
-                <span className="font-medium text-[#351D1D] block mt-0.5 leading-tight">
-                  {selectedClaim.study_design}
-                </span>
+              <div className="p-2.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg">
+                <span className="text-[11px] text-[#627067] block">Design</span>
+                <span className="font-medium block mt-0.5 leading-snug">{selectedClaim.study_design}</span>
               </div>
             </div>
-
             {selectedClaim.numbers_and_units && selectedClaim.numbers_and_units !== 'NOT REPORTED' && (
-              <div className="p-2 bg-[#F8F2EB] border border-[#E6CBBD] rounded-xs text-[11px]">
-                <span className="text-[9px] font-mono uppercase text-[#786A61] block">Reported Metrics</span>
-                <span className="font-mono text-xs text-[#351D1D] block mt-0.5">
-                  {selectedClaim.numbers_and_units}
-                </span>
+              <div className="p-2.5 bg-[#F7F8F5] border border-[#E3E9E3] rounded-lg text-[12px]">
+                <span className="text-[11px] text-[#627067] block">Reported metrics</span>
+                <span className="font-mono text-[11.5px] block mt-0.5">{selectedClaim.numbers_and_units}</span>
               </div>
             )}
           </div>
 
-          {/* Section 4: 12-Rule Deterministic Validation Findings */}
-          <div className="border-t border-[#E6CBBD] pt-3 space-y-2">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-              VALIDATION ENGINE CHECKS
-            </span>
-
+          <div className="border-t border-[#E3E9E3] pt-4 space-y-2">
+            <span className="text-[11px] font-medium text-[#627067] block">Validation checks</span>
             {selectedClaim.validation_findings && selectedClaim.validation_findings.length > 0 ? (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {selectedClaim.validation_findings.map((f, idx) => (
                   <div
                     key={idx}
-                    className={`p-2.5 rounded-xs border text-[11px] leading-snug space-y-1 ${
+                    className={`p-2.5 rounded-lg border text-[11.5px] leading-snug space-y-1 ${
                       f.severity === 'BLOCKER'
-                        ? 'bg-[#661414]/5 border-[#661414]/30 text-[#661414]'
-                        : 'bg-[#C04E2A]/5 border-[#C04E2A]/30 text-[#C04E2A]'
+                        ? 'bg-[#FDF0EE] border-[#EBCBC6] text-[#9B2C2C]'
+                        : 'bg-[#FAF2EC] border-[#EBD5C6] text-[#8D5338]'
                     }`}
                   >
-                    <div className="flex items-center justify-between font-mono text-[9px] font-bold uppercase">
+                    <div className="flex items-center justify-between font-mono text-[10px]">
                       <span>{f.rule_id}</span>
                       <span>{f.severity}</span>
                     </div>
-                    <p className="text-[#351D1D] font-medium">{f.reason}</p>
-                    <p className="text-[10px] font-mono text-[#786A61]">
-                      Action: {f.recommended_action}
-                    </p>
+                    <p className="text-[#252E29] font-medium">{f.reason}</p>
+                    <p className="text-[11px] text-[#627067]">{f.recommended_action}</p>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="p-2.5 bg-[#416C49]/10 border border-[#416C49]/30 text-[#416C49] flex items-center gap-2 text-xs font-medium rounded-xs">
-                <Check className="w-3.5 h-3.5" />
-                <span>Passed all deterministic validation checks</span>
+              <div className="p-2.5 bg-[#EDF3EE] border border-[#C9D8CC] text-[#24483C] flex items-center gap-2 text-[12px] font-medium rounded-lg">
+                <Check className="w-3.5 h-3.5 shrink-0" />
+                <span>Passed deterministic checks</span>
               </div>
             )}
           </div>
 
-          {/* Section 5: Limitations */}
           {selectedClaim.limitations && selectedClaim.limitations !== 'NOT REPORTED' && (
-            <div className="border-t border-[#E6CBBD] pt-3 space-y-1">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-                STATED STUDY LIMITATIONS
-              </span>
-              <p className="text-[11px] text-[#553636] leading-relaxed italic bg-[#F8F2EB] p-2.5 rounded-xs border border-[#E6CBBD]">
+            <div className="border-t border-[#E3E9E3] pt-4 space-y-1">
+              <span className="text-[11px] font-medium text-[#627067] block">Limitations</span>
+              <p className="text-[12px] text-[#4F5D55] leading-relaxed italic">
                 {selectedClaim.limitations}
               </p>
             </div>
           )}
 
-          {/* Section 6: Human Editorial Decision Actions */}
-          <div className="border-t border-[#E6CBBD] pt-3 space-y-2">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-              EDITORIAL DECISION
-            </span>
+          <div className="border-t border-[#E3E9E3] pt-4 space-y-2">
+            <span className="text-[11px] font-medium text-[#627067] block">Editorial decision</span>
+            {onApproveClaim && (
+              <button
+                type="button"
+                onClick={() => onApproveClaim(selectedClaim)}
+                className="w-full py-2 px-3 bg-[#24483C] hover:bg-[#1B372E] text-white text-[12.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer rounded-lg transition-colors"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  {selectedClaim.review_status === 'HUMAN_APPROVED'
+                    ? 'Human approved'
+                    : 'Approve for Studio'}
+                </span>
+              </button>
+            )}
 
-            <div className="flex flex-col gap-1.5">
-              {onApproveClaim && (
+            <div className="grid grid-cols-2 gap-2">
+              {onFlagClaim && (
                 <button
-                  onClick={() => onApproveClaim(selectedClaim)}
-                  className={`w-full py-2 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer rounded-xs shadow-xs ${
-                    selectedClaim.review_status === 'HUMAN_APPROVED'
-                      ? 'bg-[#416C49] text-[#FFFDF9]'
-                      : 'bg-[#416C49] hover:bg-[#34583b] text-[#FFFDF9]'
-                  }`}
+                  type="button"
+                  onClick={() => {
+                    setFlagNote(selectedClaim.reviewer_note || '');
+                    setShowFlagInput((v) => !v);
+                  }}
+                  className="py-1.5 px-2 bg-white hover:bg-[#FAF2EC] border border-[#DCE4DD] text-[#8D5338] text-[12px] font-medium flex items-center justify-center gap-1 cursor-pointer rounded-lg"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>
-                    {selectedClaim.review_status === 'HUMAN_APPROVED'
-                      ? 'Approved by Human Reviewer'
-                      : 'Approve for Content Studio'}
-                  </span>
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>Flag</span>
                 </button>
               )}
 
-              <div className="grid grid-cols-2 gap-1.5">
-                {onFlagClaim && (
-                  <button
-                    onClick={() => {
-                      const note = prompt(
-                        'Reason for flagging or requesting additional evidence:',
-                        selectedClaim.reviewer_note || ''
-                      );
-                      if (note !== null) onFlagClaim(selectedClaim, note);
-                    }}
-                    className="py-1.5 px-2 bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-[#C04E2A] text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors rounded-xs"
-                  >
-                    <AlertTriangle className="w-3 h-3" />
-                    <span>Flag Issue</span>
-                  </button>
-                )}
-
-                {onEditClaim && (
-                  <button
-                    onClick={() => onEditClaim(selectedClaim)}
-                    className="py-1.5 px-2 bg-[#FFFDF9] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-[#351D1D] text-xs font-medium flex items-center justify-center gap-1 cursor-pointer transition-colors rounded-xs"
-                  >
-                    <Edit3 className="w-3 h-3 text-[#786A61]" />
-                    <span>Edit Claim</span>
-                  </button>
-                )}
-              </div>
+              {onEditClaim && (
+                <button
+                  type="button"
+                  onClick={() => onEditClaim(selectedClaim)}
+                  className="py-1.5 px-2 bg-white hover:bg-[#F7F8F5] border border-[#DCE4DD] text-[#252E29] text-[12px] font-medium flex items-center justify-center gap-1 cursor-pointer rounded-lg"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-[#627067]" />
+                  <span>Edit</span>
+                </button>
+              )}
             </div>
+
+            {showFlagInput && onFlagClaim && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onFlagClaim(selectedClaim, flagNote.trim());
+                  setShowFlagInput(false);
+                }}
+                className="pt-2 space-y-2"
+              >
+                <textarea
+                  rows={2}
+                  value={flagNote}
+                  onChange={(e) => setFlagNote(e.target.value)}
+                  placeholder="Reason for flagging or caveat needed…"
+                  className="w-full px-2.5 py-2 text-[12px] rounded-lg border border-[#DCE4DD] bg-[#FAFBF9] focus:outline-none focus:border-[#24483C]"
+                  autoFocus
+                />
+                <div className="flex justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowFlagInput(false)}
+                    className="px-2.5 py-1 text-[11.5px] text-[#627067] hover:text-[#252E29] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-3 py-1 text-[11.5px] font-medium bg-[#C47B5A] hover:bg-[#A66142] text-white rounded-lg cursor-pointer"
+                  >
+                    Save flag
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       ) : evidencePassage ? (
-        <div className="p-4 space-y-4 text-xs text-[#351D1D]">
-          <div className="space-y-1">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#786A61] font-semibold block">
-              SELECTED PASSAGE
-            </span>
-            <div className="text-[11px] font-mono text-[#786A61]">
-              Page {evidencePassage.pdf_page_index} · Section: {evidencePassage.section}
-            </div>
+        <div className="p-4 space-y-3 text-[12.5px] text-[#252E29]">
+          <div className="text-[12px] text-[#627067]">
+            Page {evidencePassage.pdf_page_index} · {evidencePassage.section}
           </div>
-
-          <div className="p-3 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs font-serif text-xs italic leading-relaxed text-[#351D1D]">
-            "{evidencePassage.verbatim_text}"
-          </div>
-
-          <div className="pt-2 text-[11px] text-[#786A61] font-mono">
-            Length: {evidencePassage.char_count} chars
+          <blockquote className="p-3 bg-[#FAFBF9] border border-[#E3E9E3] rounded-lg font-serif italic text-[13px] leading-relaxed text-[#37423B]">
+            “{evidencePassage.verbatim_text}”
+          </blockquote>
+          <div className="text-[11.5px] text-[#627067] tabular-nums">
+            {evidencePassage.char_count} characters
           </div>
         </div>
       ) : (
-        <div className="p-6 text-center text-[#786A61] space-y-2">
-          <BookOpen className="w-6 h-6 mx-auto text-[#B58777]" />
-          <p className="text-xs font-medium">Select any claim row or passage to inspect provenance.</p>
-          <p className="text-[11px] font-mono">Verbatim citations and 12-rule checks appear here.</p>
+        <div className="p-6 text-center text-[#627067] space-y-2">
+          <BookOpen className="w-5 h-5 mx-auto text-[#8A968D]" />
+          <p className="text-[12.5px]">Select any claim or passage to inspect its source provenance and validation checks.</p>
         </div>
       )}
     </aside>

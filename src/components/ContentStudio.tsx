@@ -670,8 +670,8 @@ CITATION: ${slide.source_citation || activePaper.journal} · MOTIVAclub.com`;
                 Click any study to switch Instagram deliverables in real-time
               </span>
             </div>
-            <span className="text-[11px] font-mono text-[#C04E2A] font-semibold">
-              Problem Statement 2 • MOTIVAclub.com
+            <span className="text-[11px] font-mono text-[#627067]">
+              Evidence-Linked Deliverables
             </span>
           </div>
 
@@ -806,11 +806,11 @@ CITATION: ${slide.source_citation || activePaper.journal} · MOTIVAclub.com`;
           {onNavigateToMediaLab && (
             <button
               onClick={onNavigateToMediaLab}
-              title="Open Veo 3 Video, Nano Banana 2.1 Graphics & Search Grounding Lab"
-              className="px-3 py-1 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-[11px] font-mono font-bold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shadow-xs"
+              title="Open Media Generation & Grounded Search Lab"
+              className="px-3 py-1 bg-[#24483C] hover:bg-[#1B372D] text-white text-[11px] font-mono font-medium rounded-xs flex items-center gap-1 cursor-pointer transition-colors"
             >
-              <Sparkles className="w-3 h-3 text-[#C04E2A]" />
-              <span>Veo 3 & Nano Banana Lab →</span>
+              <Sparkles className="w-3 h-3 text-[#C47B5A]" />
+              <span>Media &amp; Grounding Lab →</span>
             </button>
           )}
         </div>

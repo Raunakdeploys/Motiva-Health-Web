@@ -563,17 +563,17 @@ export const SelfTestRunner: React.FC = () => {
   return (
     <div className="max-w-[1400px] mx-auto p-4 sm:p-6 space-y-6">
       {/* 01. Desk Header */}
-      <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-xs shadow-xs">
+      <div className="bg-[#FFFFFF] border border-[#E3E9E3] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-xs shadow-xs">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 bg-[#661414] text-[#F5EBDF] text-[10px] font-mono font-bold uppercase rounded-xs">
+            <span className="px-2 py-0.5 bg-[#24483C] text-[#EDF3EE] text-[10px] font-mono font-bold uppercase rounded-xs">
               COMPLIANCE AUDIT
             </span>
-            <h2 className="font-serif text-lg font-bold text-[#351D1D] tracking-tight">
+            <h2 className="font-serif text-lg font-bold text-[#252E29] tracking-tight">
               12-Rule Deterministic Validation & Acceptance Suite
             </h2>
           </div>
-          <p className="text-xs text-[#786A61] leading-relaxed">
+          <p className="text-xs text-[#627067] leading-relaxed">
             Fully automated verification pipeline executing all 12 clinical compliance acceptance tests.
           </p>
         </div>
@@ -582,7 +582,7 @@ export const SelfTestRunner: React.FC = () => {
           <button
             onClick={runAllTests}
             disabled={isRunning}
-            className="px-4 py-2.5 text-xs font-semibold text-[#FFFDF9] bg-[#661414] hover:bg-[#501010] disabled:opacity-60 rounded-xs flex items-center gap-2 cursor-pointer transition-colors shadow-xs"
+            className="px-4 py-2.5 text-xs font-semibold text-[#FFFFFF] bg-[#24483C] hover:bg-[#1B372D] disabled:opacity-60 rounded-xs flex items-center gap-2 cursor-pointer transition-colors shadow-xs"
           >
             {isRunning ? (
               <>
@@ -601,17 +601,17 @@ export const SelfTestRunner: React.FC = () => {
 
       {/* Live Pipeline Execution Progress Bar */}
       {isRunning && (
-        <div className="p-4 bg-[#FFFDF9] border border-[#C04E2A] rounded-xs shadow-xs space-y-2 animate-pulse">
+        <div className="p-4 bg-[#FFFFFF] border border-[#C47B5A] rounded-xs shadow-xs space-y-2 animate-pulse">
           <div className="flex items-center justify-between text-xs font-mono">
-            <span className="font-bold text-[#661414] flex items-center gap-1.5">
-              <Zap className="w-4 h-4 text-[#C04E2A]" />
+            <span className="font-bold text-[#24483C] flex items-center gap-1.5">
+              <Zap className="w-4 h-4 text-[#C47B5A]" />
               Executing Clinical Pipeline: Evaluating Test Case #{currentExecutingStep} of 12
             </span>
-            <span className="font-bold text-[#C04E2A]">{pipelineProgress}%</span>
+            <span className="font-bold text-[#C47B5A]">{pipelineProgress}%</span>
           </div>
-          <div className="w-full bg-[#FAF6F0] h-2 rounded-xs overflow-hidden border border-[#E6CBBD]">
+          <div className="w-full bg-[#F7F8F5] h-2 rounded-xs overflow-hidden border border-[#E3E9E3]">
             <div
-              className="bg-[#661414] h-2 transition-all duration-150"
+              className="bg-[#24483C] h-2 transition-all duration-150"
               style={{ width: `${pipelineProgress}%` }}
             />
           </div>
@@ -623,8 +623,8 @@ export const SelfTestRunner: React.FC = () => {
         <div
           className={`p-4 border rounded-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-mono shadow-xs ${
             totalPassed === testCases.length
-              ? 'bg-[#416C49]/15 border-[#416C49]/30 text-[#416C49]'
-              : 'bg-[#661414]/15 border-[#661414]/30 text-[#661414]'
+              ? 'bg-[#24483C]/15 border-[#24483C]/30 text-[#24483C]'
+              : 'bg-[#24483C]/15 border-[#24483C]/30 text-[#24483C]'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -641,17 +641,17 @@ export const SelfTestRunner: React.FC = () => {
       )}
 
       {/* Video Generation Engine Live Diagnostic */}
-      <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-5 rounded-xs shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E6CBBD] pb-3">
+      <div className="bg-[#FFFFFF] border border-[#E3E9E3] p-5 rounded-xs shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E3E9E3] pb-3">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-full bg-[#661414]/10 flex items-center justify-center text-[#661414]">
+            <div className="w-7 h-7 rounded-full bg-[#24483C]/10 flex items-center justify-center text-[#24483C]">
               <Video className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-serif font-bold text-sm text-[#351D1D]">
+              <h3 className="font-serif font-bold text-sm text-[#252E29]">
                 Video Synthesis & Streaming Engine Diagnostic
               </h3>
-              <p className="text-[11px] text-[#786A61]">
+              <p className="text-[11px] text-[#627067]">
                 Verifies Veo 3 / FFmpeg synthesis, HTTP 206 Partial Content range streaming, and MP4 playback.
               </p>
             </div>
@@ -659,7 +659,7 @@ export const SelfTestRunner: React.FC = () => {
           <button
             onClick={testVideoGenerationPipeline}
             disabled={videoTestStatus.running}
-            className="px-3.5 py-1.5 text-xs font-semibold text-[#FFFDF9] bg-[#C04E2A] hover:bg-[#a63f1f] rounded-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs shrink-0 disabled:opacity-50"
+            className="px-3.5 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#C47B5A] hover:bg-[#A56143] rounded-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs shrink-0 disabled:opacity-50"
           >
             {videoTestStatus.running ? (
               <>
@@ -679,8 +679,8 @@ export const SelfTestRunner: React.FC = () => {
           <div
             className={`p-3.5 rounded-xs border text-xs font-mono space-y-2 ${
               videoTestStatus.passed
-                ? 'bg-[#416C49]/10 border-[#416C49]/30 text-[#416C49]'
-                : 'bg-[#661414]/10 border-[#661414]/30 text-[#661414]'
+                ? 'bg-[#24483C]/10 border-[#24483C]/30 text-[#24483C]'
+                : 'bg-[#24483C]/10 border-[#24483C]/30 text-[#24483C]'
             }`}
           >
             <div className="flex items-center gap-2 font-bold">
@@ -696,7 +696,7 @@ export const SelfTestRunner: React.FC = () => {
             )}
             {videoTestStatus.videoUrl && (
               <div className="pt-2 flex items-center gap-4">
-                <div className="w-24 aspect-[9/16] bg-black rounded-xs overflow-hidden border border-[#E6CBBD]">
+                <div className="w-24 aspect-[9/16] bg-black rounded-xs overflow-hidden border border-[#E3E9E3]">
                   <video
                     src={videoTestStatus.videoUrl}
                     controls
@@ -706,13 +706,13 @@ export const SelfTestRunner: React.FC = () => {
                     className="w-full h-full object-cover"
                   />
                 </div>
-                <div className="text-[11px] text-[#351D1D] space-y-1">
-                  <p className="font-bold text-[#661414]">Live Stream Verified</p>
-                  <p className="text-[#786A61]">Stream URL: {videoTestStatus.videoUrl}</p>
+                <div className="text-[11px] text-[#252E29] space-y-1">
+                  <p className="font-bold text-[#24483C]">Live Stream Verified</p>
+                  <p className="text-[#627067]">Stream URL: {videoTestStatus.videoUrl}</p>
                   <a
                     href={videoTestStatus.videoUrl}
                     download="diagnostic_reel.mp4"
-                    className="text-[#C04E2A] hover:underline font-bold inline-block"
+                    className="text-[#C47B5A] hover:underline font-bold inline-block"
                   >
                     Download Diagnostic MP4 ↓
                   </a>
@@ -724,7 +724,7 @@ export const SelfTestRunner: React.FC = () => {
       </div>
 
       {/* 03. Test Cases Ledger */}
-      <div className="bg-[#FFFDF9] border border-[#E6CBBD] divide-y divide-[#E6CBBD] rounded-xs shadow-xs overflow-hidden">
+      <div className="bg-[#FFFFFF] border border-[#E3E9E3] divide-y divide-[#E3E9E3] rounded-xs shadow-xs overflow-hidden">
         {testCases.map((tc) => {
           const result = testResults.find((r) => r.id === tc.id);
           const isCurrentActive = currentExecutingStep === tc.id;
@@ -733,7 +733,7 @@ export const SelfTestRunner: React.FC = () => {
             <div
               key={tc.id}
               className={`p-4 sm:p-5 space-y-2.5 text-xs transition-all duration-150 ${
-                isCurrentActive ? 'bg-[#C04E2A]/10 ring-2 ring-[#C04E2A] scale-[1.005]' : ''
+                isCurrentActive ? 'bg-[#C47B5A]/10 ring-2 ring-[#C47B5A] scale-[1.005]' : ''
               }`}
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -741,13 +741,13 @@ export const SelfTestRunner: React.FC = () => {
                   <span
                     className={`font-mono font-bold text-[10px] px-2 py-0.5 border rounded-xs ${
                       isCurrentActive
-                        ? 'bg-[#661414] text-[#FFFDF9] border-[#661414]'
-                        : 'text-[#661414] bg-[#FAF6F0] border-[#E6CBBD]'
+                        ? 'bg-[#24483C] text-[#FFFFFF] border-[#24483C]'
+                        : 'text-[#24483C] bg-[#F7F8F5] border-[#E3E9E3]'
                     }`}
                   >
                     CASE 0{tc.id}
                   </span>
-                  <h3 className="font-serif font-bold text-sm text-[#351D1D]">
+                  <h3 className="font-serif font-bold text-sm text-[#252E29]">
                     {tc.name}
                   </h3>
                 </div>
@@ -756,8 +756,8 @@ export const SelfTestRunner: React.FC = () => {
                   <span
                     className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-xs flex items-center gap-1 ${
                       result.passed
-                        ? 'bg-[#416C49]/15 text-[#416C49] border border-[#416C49]/30'
-                        : 'bg-[#661414]/15 text-[#661414] border border-[#661414]/30'
+                        ? 'bg-[#24483C]/15 text-[#24483C] border border-[#24483C]/30'
+                        : 'bg-[#24483C]/15 text-[#24483C] border border-[#24483C]/30'
                     }`}
                   >
                     {result.passed ? (
@@ -771,24 +771,24 @@ export const SelfTestRunner: React.FC = () => {
                     )}
                   </span>
                 ) : (
-                  <span className="text-[10px] font-mono text-[#786A61]">Ready to test</span>
+                  <span className="text-[10px] font-mono text-[#627067]">Ready to test</span>
                 )}
               </div>
 
-              <p className="text-xs text-[#786A61] leading-relaxed">
+              <p className="text-xs text-[#627067] leading-relaxed">
                 {tc.description}
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono bg-[#FAF6F0] p-3 border border-[#E6CBBD] rounded-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono bg-[#F7F8F5] p-3 border border-[#E3E9E3] rounded-xs">
                 <div>
-                  <span className="text-[#786A61] font-bold">EXPECTED: </span>
-                  <span className="font-semibold text-[#351D1D]">
+                  <span className="text-[#627067] font-bold">EXPECTED: </span>
+                  <span className="font-semibold text-[#252E29]">
                     {tc.expectedStatus} (Rule: {tc.expectedRuleId})
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#786A61] font-bold">ACTUAL: </span>
-                  <span className="font-semibold text-[#351D1D]">
+                  <span className="text-[#627067] font-bold">ACTUAL: </span>
+                  <span className="font-semibold text-[#252E29]">
                     {result
                       ? `${result.actualStatus} (${result.findings.map((f) => f.rule_id).join(', ') || 'No findings'})`
                       : '—'}

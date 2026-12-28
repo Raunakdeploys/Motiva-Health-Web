@@ -15,11 +15,15 @@ export default defineConfig(() => {
       // The v0 preview proxy does not forward Vite's HMR WebSocket. Keeping HMR
       // disabled prevents @vite/client from retrying a socket that cannot open.
       hmr: false,
+      ws: false,
       watch: null,
       allowedHosts: true as const,
     },
     preview: {
       allowedHosts: true as const,
+    },
+    optimizeDeps: {
+      entries: ['index.html'],
     },
     build: {
       chunkSizeWarningLimit: 1200,

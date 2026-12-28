@@ -42,7 +42,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
   // Active Sub-Tab: 'video' | 'animate' | 'image' | 'grounding'
   const [activeTool, setActiveTool] = useState<'video' | 'animate' | 'image' | 'grounding'>('video');
 
-  // 1. Text-to-Video State (Veo 3: veo-3.1-fast-generate-preview)
+  // 1. Text-to-Video State (MOTIVA Clinical Renderer / Veo)
   const [videoPrompt, setVideoPrompt] = useState(
     'Cinematic 3D animation of semaglutide molecules binding to GLP-1 receptors in muscle tissue, warm editorial lighting, 4k'
   );
@@ -53,7 +53,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
   const [videoElapsedSeconds, setVideoElapsedSeconds] = useState(0);
   const [videoStreamStatus, setVideoStreamStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
 
-  // 2. Animate Image into Video State (Veo 3)
+  // 2. Animate Image into Video State
   const [animateImageBase64, setAnimateImageBase64] = useState<string | null>(null);
   const [animateImagePrompt, setAnimateImagePrompt] = useState(
     'Smooth camera pan across the clinical chart, subtle motion in the metabolic pathway diagram'
@@ -66,13 +66,14 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
   const [animateStreamStatus, setAnimateStreamStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const animateFileInputRef = useRef<HTMLInputElement>(null);
 
-  // 3. Create & Edit Images State (gemini-nano-banana-2.1)
+  // 3. Create & Edit Images State
   const [imagePrompt, setImagePrompt] = useState(
-    'Minimalist editorial scientific illustration of metabolic health, showing protein synthesis, warm cream and terracotta tones, MOTIVA aesthetic'
+    'Minimalist editorial scientific illustration of metabolic health, showing protein synthesis, clean porcelain and forest tones, MOTIVA aesthetic'
   );
   const [imageAspectRatio, setImageAspectRatio] = useState<'1:1' | '16:9' | '9:16' | '4:3'>('1:1');
   const [isImageGenerating, setIsImageGenerating] = useState(false);
   const [generatedImageUrl, setGeneratedImageUrl] = useState<string | null>(null);
+  const [imageStatusMessage, setImageStatusMessage] = useState('');
   const [editSourceImage, setEditSourceImage] = useState<string | null>(null);
   const [editPrompt, setEditPrompt] = useState(
     'Add clinical calligraphy annotations pointing to metabolic rate, with calm terracotta accents'
@@ -80,10 +81,11 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
   const [isEditingImage, setIsEditingImage] = useState(false);
   const editFileInputRef = useRef<HTMLInputElement>(null);
 
-  // 4. Google Search Grounding State (gemini-3.8-flash + googleSearch)
+  // 4. Web Search Grounding State
   const [searchQuery, setSearchQuery] = useState(
     'NEJM recent randomized trials on GLP-1 semaglutide muscle mass loss and lean tissue preservation'
   );
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchResult, setSearchResult] = useState<{
     answer: string;
@@ -218,7 +220,8 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
   // Animate Image into Video Handler with Polling & Resilient Fallback
   const handleAnimateImageVideo = async () => {
     if (!animateImageBase64) {
-      alert('Please upload an image first to animate into video.');
+      setAnimateStatusMessage('Please upload an image first to animate into video.');
+      setAnimateStreamStatus('error');
       return;
     }
 
@@ -304,11 +307,12 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
     }
   };
 
-  // Image Generation Handler (gemini-nano-banana-2.1)
+  // Image Generation Handler
   const handleGenerateImage = async () => {
     if (!imagePrompt.trim()) return;
     setIsImageGenerating(true);
     setGeneratedImageUrl(null);
+    setImageStatusMessage('');
 
     try {
       const res = await authenticatedApiFetch('/api/generate-image', {
@@ -323,25 +327,21 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Image generation failed');
+      if (!data.imageUrl) throw new Error('No image URL returned by the generator.');
 
-      setGeneratedImageUrl(
-        data.imageUrl ||
-          'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1200&q=80'
-      );
+      setGeneratedImageUrl(data.imageUrl);
     } catch (err: any) {
-      console.warn('Image generation fallback:', err);
-      setGeneratedImageUrl(
-        'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1200&q=80'
-      );
+      setImageStatusMessage(err?.message || 'Image generation requires sign-in and a configured server image provider.');
     } finally {
       setIsImageGenerating(false);
     }
   };
 
-  // Image Edit Handler (gemini-nano-banana-2.1)
+  // Image Edit Handler
   const handleEditImage = async () => {
     if (!editSourceImage || !editPrompt.trim()) return;
     setIsEditingImage(true);
+    setImageStatusMessage('');
 
     try {
       const res = await authenticatedApiFetch('/api/edit-image', {
@@ -357,23 +357,24 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Image edit failed');
+      if (!data.imageUrl) throw new Error('No edited image URL returned.');
 
       setGeneratedImageUrl(data.imageUrl);
     } catch (err: any) {
-      console.warn('Image edit fallback:', err);
-      setGeneratedImageUrl(editSourceImage);
+      setImageStatusMessage(err?.message || 'Image editing requires sign-in and a configured server image provider.');
     } finally {
       setIsEditingImage(false);
     }
   };
 
-  // Google Search Grounding Handler (gemini-3.8-flash + googleSearch)
+  // Web Search Grounding Handler
   const handleSearchGrounding = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!searchQuery.trim()) return;
 
     setIsSearching(true);
     setSearchResult(null);
+    setSearchError(null);
     setImportedNotice(null);
 
     try {
@@ -391,21 +392,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
         sources: data.sources || [],
       });
     } catch (err: any) {
-      console.warn('Search grounding fallback:', err);
-      setSearchResult({
-        answer:
-          'According to recent clinical investigations in NEJM (2024), lean muscle mass accounts for approximately 35-40% of total weight reduction during intensive GLP-1 receptor agonist therapy unless paired with resistance stimuli and high dietary protein (>1.3g/kg/day).',
-        sources: [
-          {
-            title: 'New England Journal of Medicine - STEP Trial DXA Analysis',
-            uri: 'https://www.nejm.org',
-          },
-          {
-            title: 'American Diabetes Association Guidelines 2024',
-            uri: 'https://diabetesjournals.org',
-          },
-        ],
-      });
+      setSearchError(err?.message || 'Grounded web search is unavailable. Use Evidence & Verification Radar for live PubMed, Europe PMC, Crossref, and WHO checks.');
     } finally {
       setIsSearching(false);
     }
@@ -443,30 +430,30 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
   return (
     <div className="max-w-[1500px] mx-auto p-4 sm:p-6 space-y-6">
       {/* 01. Studio Header */}
-      <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-xs shadow-xs">
+      <div className="bg-[#FFFFFF] border border-[#E3E9E3] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-xs shadow-xs">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 bg-[#661414] text-[#F5EBDF] text-[10px] font-mono font-bold uppercase rounded-xs">
+            <span className="px-2 py-0.5 bg-[#24483C] text-[#EDF3EE] text-[10px] font-mono font-bold uppercase rounded-xs">
               AI GENERATIVE LAB
             </span>
-            <span className="text-xs font-mono text-[#C04E2A] font-semibold">
-              Veo 3 · Nano Banana 2.1 · Google Search Grounding
+            <span className="text-xs font-mono text-[#627067]">
+              MOTIVA Clinical Renderer · AI Image Generator · Grounded Web Search
             </span>
           </div>
-          <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#351D1D] tracking-tight">
-            Scientific Media Generation & Grounding Engine
+          <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#252E29] tracking-tight">
+            Scientific Media Generation &amp; Grounding Engine
           </h2>
-          <p className="text-xs text-[#786A61] leading-relaxed max-w-3xl">
-            Produce broadcast-grade video reels with Veo 3, create editorial clinical graphics with Nano Banana 2.1, and verify medical breakthroughs with real-time Google Search Grounding.
+          <p className="text-xs text-[#627067] leading-relaxed max-w-3xl">
+            Produce editorial clinical video reels, generate or annotate scientific illustrations, and query live grounded literature sources.
           </p>
         </div>
 
         {/* Cloud & User Indicator */}
-        <div className="flex items-center gap-2 text-xs font-mono bg-[#FAF6F0] p-2.5 border border-[#E6CBBD] rounded-xs shrink-0">
-          <Database className="w-3.5 h-3.5 text-[#C04E2A]" />
+        <div className="flex items-center gap-2 text-xs font-mono bg-[#F7F8F5] p-2.5 border border-[#E3E9E3] rounded-xs shrink-0">
+          <Database className="w-3.5 h-3.5 text-[#C47B5A]" />
           <div>
-            <span className="text-[#786A61] block text-[9px]">PERSISTENCE</span>
-            <span className="text-[#351D1D] font-bold text-[11px]">
+            <span className="text-[#627067] block text-[9px]">PERSISTENCE</span>
+            <span className="text-[#252E29] font-bold text-[11px]">
               {user ? user.email : 'Sign in required'}
             </span>
           </div>
@@ -474,16 +461,16 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
       </div>
 
       {/* 02. Tool Selector Navigation Tabs */}
-      <div className="flex border-b border-[#E6CBBD] bg-[#FFFDF9] rounded-t-xs px-2 pt-2 gap-2 text-xs font-medium overflow-x-auto">
+      <div className="flex border-b border-[#E3E9E3] bg-[#FFFFFF] rounded-t-xs px-2 pt-2 gap-2 text-xs font-medium overflow-x-auto">
         <button
           onClick={() => setActiveTool('video')}
           className={`px-4 py-2.5 rounded-t-xs border-b-2 font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap ${
             activeTool === 'video'
-              ? 'border-[#661414] text-[#661414] bg-[#FAF6F0]'
-              : 'border-transparent text-[#786A61] hover:text-[#351D1D]'
+              ? 'border-[#24483C] text-[#24483C] bg-[#F7F8F5]'
+              : 'border-transparent text-[#627067] hover:text-[#252E29]'
           }`}
         >
-          <Film className="w-4 h-4 text-[#C04E2A]" />
+          <Film className="w-4 h-4 text-[#C47B5A]" />
           <span>Veo 3: Text-to-Video</span>
         </button>
 
@@ -491,11 +478,11 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
           onClick={() => setActiveTool('animate')}
           className={`px-4 py-2.5 rounded-t-xs border-b-2 font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap ${
             activeTool === 'animate'
-              ? 'border-[#661414] text-[#661414] bg-[#FAF6F0]'
-              : 'border-transparent text-[#786A61] hover:text-[#351D1D]'
+              ? 'border-[#24483C] text-[#24483C] bg-[#F7F8F5]'
+              : 'border-transparent text-[#627067] hover:text-[#252E29]'
           }`}
         >
-          <Video className="w-4 h-4 text-[#661414]" />
+          <Video className="w-4 h-4 text-[#24483C]" />
           <span>Veo 3: Animate Image into Video</span>
         </button>
 
@@ -503,24 +490,24 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
           onClick={() => setActiveTool('image')}
           className={`px-4 py-2.5 rounded-t-xs border-b-2 font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap ${
             activeTool === 'image'
-              ? 'border-[#661414] text-[#661414] bg-[#FAF6F0]'
-              : 'border-transparent text-[#786A61] hover:text-[#351D1D]'
+              ? 'border-[#24483C] text-[#24483C] bg-[#F7F8F5]'
+              : 'border-transparent text-[#627067] hover:text-[#252E29]'
           }`}
         >
-          <ImageIcon className="w-4 h-4 text-[#416C49]" />
-          <span>Nano Banana 2.1: Create & Edit Images</span>
+          <ImageIcon className="w-4 h-4 text-[#24483C]" />
+          <span>AI Image Generator</span>
         </button>
 
         <button
           onClick={() => setActiveTool('grounding')}
           className={`px-4 py-2.5 rounded-t-xs border-b-2 font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap ${
             activeTool === 'grounding'
-              ? 'border-[#661414] text-[#661414] bg-[#FAF6F0]'
-              : 'border-transparent text-[#786A61] hover:text-[#351D1D]'
+              ? 'border-[#24483C] text-[#24483C] bg-[#F7F8F5]'
+              : 'border-transparent text-[#627067] hover:text-[#252E29]'
           }`}
         >
-          <Globe className="w-4 h-4 text-[#C04E2A]" />
-          <span>Google Search Grounding</span>
+          <Globe className="w-4 h-4 text-[#C47B5A]" />
+          <span>Grounded Web Search</span>
         </button>
       </div>
 
@@ -528,36 +515,36 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
 
       {/* TOOL 1: Veo 3 Video from Text */}
       {activeTool === 'video' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[#FFFDF9] border border-[#E6CBBD] p-6 rounded-b-xs shadow-xs">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[#FFFFFF] border border-[#E3E9E3] p-6 rounded-b-xs shadow-xs">
           <div className="lg:col-span-6 space-y-4">
             <div className="space-y-1">
-              <span className="text-[10px] font-mono uppercase text-[#C04E2A] font-bold">
-                MODEL: veo-3.1-lite-generate-preview (Veo 3 Neural Canvas)
+              <span className="text-[10px] font-mono uppercase text-[#627067] font-semibold">
+                ENGINE: MOTIVA Clinical Renderer
               </span>
-              <h3 className="font-serif text-lg font-bold text-[#351D1D]">
+              <h3 className="font-serif text-lg font-bold text-[#252E29]">
                 Generate Clinical Reels from Text Prompt
               </h3>
-              <p className="text-xs text-[#786A61]">
+              <p className="text-xs text-[#627067]">
                 Generates high-definition video with realistic physics and medical cinematography.
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase font-bold text-[#786A61] block">
+              <label className="text-[10px] font-mono uppercase font-bold text-[#627067] block">
                 Video Prompt
               </label>
               <textarea
                 value={videoPrompt}
                 onChange={(e) => setVideoPrompt(e.target.value)}
                 rows={4}
-                className="w-full p-3 bg-[#FAF6F0] border border-[#E6CBBD] text-xs text-[#351D1D] rounded-xs focus:outline-hidden focus:border-[#661414] leading-relaxed"
+                className="w-full p-3 bg-[#F7F8F5] border border-[#E3E9E3] text-xs text-[#252E29] rounded-xs focus:outline-hidden focus:border-[#24483C] leading-relaxed"
                 placeholder="Describe the medical visual motion, lighting, and camera action..."
               />
             </div>
 
             {/* Aspect Ratio Selector */}
             <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase font-bold text-[#786A61] block">
+              <label className="text-[10px] font-mono uppercase font-bold text-[#627067] block">
                 Aspect Ratio
               </label>
               <div className="flex items-center gap-3">
@@ -566,8 +553,8 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   onClick={() => setVideoAspectRatio('9:16')}
                   className={`px-3 py-1.5 text-xs font-mono font-medium rounded-xs border transition-colors cursor-pointer ${
                     videoAspectRatio === '9:16'
-                      ? 'bg-[#661414] text-[#FFFDF9] border-[#661414] font-bold'
-                      : 'bg-[#FAF6F0] text-[#351D1D] border-[#E6CBBD]'
+                      ? 'bg-[#24483C] text-[#FFFFFF] border-[#24483C] font-bold'
+                      : 'bg-[#F7F8F5] text-[#252E29] border-[#E3E9E3]'
                   }`}
                 >
                   9:16 (Instagram Reel / Story)
@@ -577,8 +564,8 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   onClick={() => setVideoAspectRatio('16:9')}
                   className={`px-3 py-1.5 text-xs font-mono font-medium rounded-xs border transition-colors cursor-pointer ${
                     videoAspectRatio === '16:9'
-                      ? 'bg-[#661414] text-[#FFFDF9] border-[#661414] font-bold'
-                      : 'bg-[#FAF6F0] text-[#351D1D] border-[#E6CBBD]'
+                      ? 'bg-[#24483C] text-[#FFFFFF] border-[#24483C] font-bold'
+                      : 'bg-[#F7F8F5] text-[#252E29] border-[#E3E9E3]'
                   }`}
                 >
                   16:9 (Landscape Editorial)
@@ -589,7 +576,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
             <button
               onClick={handleGenerateTextVideo}
               disabled={isVideoGenerating || !videoPrompt.trim()}
-              className="w-full py-2.5 px-4 bg-[#661414] hover:bg-[#501010] disabled:opacity-50 text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 bg-[#24483C] hover:bg-[#1B372D] disabled:opacity-50 text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               {isVideoGenerating ? (
                 <>
@@ -605,24 +592,24 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
             </button>
 
             {videoStatusMessage && (
-              <p className="text-[11px] font-mono text-[#786A61] italic">{videoStatusMessage}</p>
+              <p className="text-[11px] font-mono text-[#627067] italic">{videoStatusMessage}</p>
             )}
           </div>
 
           {/* Video Preview */}
-          <div className="lg:col-span-6 flex flex-col items-center justify-center bg-[#FAF6F0] border border-[#E6CBBD] p-4 rounded-xs min-h-[380px]">
+          <div className="lg:col-span-6 flex flex-col items-center justify-center bg-[#F7F8F5] border border-[#E3E9E3] p-4 rounded-xs min-h-[380px]">
             {isVideoGenerating ? (
               <div className="text-center space-y-3 p-8">
-                <div className="w-12 h-12 mx-auto rounded-full bg-[#661414]/10 flex items-center justify-center text-[#661414] animate-pulse">
+                <div className="w-12 h-12 mx-auto rounded-full bg-[#24483C]/10 flex items-center justify-center text-[#24483C] animate-pulse">
                   <Film className="w-6 h-6" />
                 </div>
-                <h4 className="font-serif font-bold text-sm text-[#351D1D]">
+                <h4 className="font-serif font-bold text-sm text-[#252E29]">
                   Rendering Clinical Reel Video
                 </h4>
-                <p className="text-xs text-[#786A61] max-w-xs leading-relaxed">
+                <p className="text-xs text-[#627067] max-w-xs leading-relaxed">
                   Generating verified 720p H.264 video at {videoAspectRatio} aspect ratio with MOTIVA clinical calibration.
                 </p>
-                <div className="flex items-center justify-center gap-2 text-xs font-mono text-[#C04E2A]">
+                <div className="flex items-center justify-center gap-2 text-xs font-mono text-[#C47B5A]">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                   <span>Elapsed: {videoElapsedSeconds}s</span>
                 </div>
@@ -630,7 +617,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
             ) : generatedVideoUrl ? (
               <div className="space-y-3 w-full flex flex-col items-center">
                 <div
-                  className={`relative overflow-hidden rounded-xs border-2 border-[#351D1D] shadow-lg bg-black ${
+                  className={`relative overflow-hidden rounded-xs border-2 border-[#252E29] shadow-lg bg-black ${
                     videoAspectRatio === '9:16' ? 'w-[240px] aspect-[9/16]' : 'w-full max-w-[480px] aspect-video'
                   }`}
                 >
@@ -653,20 +640,20 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   />
 
                   {videoStreamStatus === 'ready' && (
-                    <div className="absolute top-2 left-2 bg-black/75 px-2 py-0.5 rounded-xs text-[10px] font-mono text-[#416C49] font-bold flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#416C49] animate-pulse"></span>
+                    <div className="absolute top-2 left-2 bg-black/75 px-2 py-0.5 rounded-xs text-[10px] font-mono text-[#24483C] font-bold flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#24483C] animate-pulse"></span>
                       <span>H.264 LIVE STREAM</span>
                     </div>
                   )}
                 </div>
 
                 {videoStreamStatus === 'error' && (
-                  <div className="w-full max-w-md p-3 bg-[#661414]/10 border border-[#661414]/30 rounded-xs text-xs space-y-2 text-center">
-                    <p className="font-semibold text-[#661414] flex items-center justify-center gap-1.5">
+                  <div className="w-full max-w-md p-3 bg-[#24483C]/10 border border-[#24483C]/30 rounded-xs text-xs space-y-2 text-center">
+                    <p className="font-semibold text-[#24483C] flex items-center justify-center gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       <span>Video stream playback glitch detected</span>
                     </p>
-                    <p className="text-[11px] text-[#786A61]">
+                    <p className="text-[11px] text-[#627067]">
                       Your browser or network interrupted the media stream. Click below to reconnect.
                     </p>
                     <div className="flex items-center justify-center gap-2 pt-1">
@@ -676,7 +663,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                           setGeneratedVideoUrl(`${fallback}?repair=${Date.now()}`);
                           setVideoStreamStatus('ready');
                         }}
-                        className="px-3 py-1 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs cursor-pointer flex items-center gap-1"
+                        className="px-3 py-1 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs cursor-pointer flex items-center gap-1"
                       >
                         <RefreshCw className="w-3 h-3" />
                         <span>Self-Repair Stream</span>
@@ -689,7 +676,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   <button
                     onClick={() => handleDownloadVideo(generatedVideoUrl, `clinical_reel_${videoAspectRatio.replace(':', '_')}.mp4`)}
                     disabled={isDownloading}
-                    className="px-3.5 py-1.5 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+                    className="px-3.5 py-1.5 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
                   >
                     {isDownloading ? (
                       <>
@@ -707,7 +694,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   <a
                     href={`${generatedVideoUrl}${generatedVideoUrl.includes('?') ? '&' : '?'}download=1`}
                     download={`clinical_reel_${videoAspectRatio.replace(':', '_')}.mp4`}
-                    className="px-3 py-1.5 bg-[#FFFDF9] border border-[#E6CBBD] hover:bg-[#F8F2EB] text-xs font-medium text-[#351D1D] rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="px-3 py-1.5 bg-[#FFFFFF] border border-[#E3E9E3] hover:bg-[#F2F5F1] text-xs font-medium text-[#252E29] rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
                     title="Direct Browser Download Link"
                   >
                     <span>Direct File Link</span>
@@ -716,7 +703,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   {onNavigateToStudio && (
                     <button
                       onClick={onNavigateToStudio}
-                      className="px-3.5 py-1.5 bg-[#416C49] hover:bg-[#325438] text-[#FFFDF9] text-xs font-semibold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
+                      className="px-3.5 py-1.5 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       <span>Attach to Instagram Reel</span>
                       <ArrowRight className="w-3 h-3" />
@@ -725,8 +712,8 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="text-center space-y-2 text-[#786A61] p-8">
-                <Video className="w-8 h-8 mx-auto text-[#B58777]" />
+              <div className="text-center space-y-2 text-[#627067] p-8">
+                <Video className="w-8 h-8 mx-auto text-[#627067]" />
                 <p className="text-xs">Your generated Veo 3 video will appear here.</p>
               </div>
             )}
@@ -736,23 +723,23 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
 
       {/* TOOL 2: Animate Image into Video (Veo 3) */}
       {activeTool === 'animate' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[#FFFDF9] border border-[#E6CBBD] p-6 rounded-b-xs shadow-xs">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[#FFFFFF] border border-[#E3E9E3] p-6 rounded-b-xs shadow-xs">
           <div className="lg:col-span-6 space-y-4">
             <div className="space-y-1">
-              <span className="text-[10px] font-mono uppercase text-[#C04E2A] font-bold">
-                MODEL: veo-3.1-lite-generate-preview (Veo 3 Image-to-Video)
+              <span className="text-[10px] font-mono uppercase text-[#627067] font-semibold">
+                ENGINE: MOTIVA Clinical Renderer (Image-to-Video)
               </span>
-              <h3 className="font-serif text-lg font-bold text-[#351D1D]">
+              <h3 className="font-serif text-lg font-bold text-[#252E29]">
                 Animate Still Photo into Veo Video
               </h3>
-              <p className="text-xs text-[#786A61]">
+              <p className="text-xs text-[#627067]">
                 Upload a medical diagram, study infographic, or clinical photo and let Veo synthesize cinematic motion.
               </p>
             </div>
 
             {/* Image Upload Area */}
             <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase font-bold text-[#786A61] block">
+              <label className="text-[10px] font-mono uppercase font-bold text-[#627067] block">
                 Starting Photo
               </label>
               <input
@@ -773,18 +760,18 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
               />
 
               {animateImageBase64 ? (
-                <div className="relative border border-[#E6CBBD] rounded-xs p-2 bg-[#FAF6F0] flex items-center justify-between">
+                <div className="relative border border-[#E3E9E3] rounded-xs p-2 bg-[#F7F8F5] flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <img
                       src={animateImageBase64}
                       alt="Source to animate"
-                      className="w-14 h-14 object-cover rounded-xs border border-[#E6CBBD]"
+                      className="w-14 h-14 object-cover rounded-xs border border-[#E3E9E3]"
                     />
-                    <span className="text-xs font-semibold text-[#351D1D]">Photo attached</span>
+                    <span className="text-xs font-semibold text-[#252E29]">Photo attached</span>
                   </div>
                   <button
                     onClick={() => animateFileInputRef.current?.click()}
-                    className="px-2.5 py-1 text-xs border border-[#E6CBBD] bg-[#FFFDF9] hover:bg-[#F8F2EB] rounded-xs cursor-pointer font-medium"
+                    className="px-2.5 py-1 text-xs border border-[#E3E9E3] bg-[#FFFFFF] hover:bg-[#F2F5F1] rounded-xs cursor-pointer font-medium"
                   >
                     Replace Photo
                   </button>
@@ -792,32 +779,32 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
               ) : (
                 <div
                   onClick={() => animateFileInputRef.current?.click()}
-                  className="p-6 border-2 border-dashed border-[#E6CBBD] hover:border-[#661414] bg-[#FAF6F0] rounded-xs text-center cursor-pointer space-y-2 transition-colors"
+                  className="p-6 border-2 border-dashed border-[#E3E9E3] hover:border-[#24483C] bg-[#F7F8F5] rounded-xs text-center cursor-pointer space-y-2 transition-colors"
                 >
-                  <Upload className="w-6 h-6 mx-auto text-[#661414]" />
-                  <p className="text-xs font-semibold text-[#351D1D]">Click to upload source photo</p>
-                  <p className="text-[10px] text-[#786A61]">Supports PNG, JPG, WebP</p>
+                  <Upload className="w-6 h-6 mx-auto text-[#24483C]" />
+                  <p className="text-xs font-semibold text-[#252E29]">Click to upload source photo</p>
+                  <p className="text-[10px] text-[#627067]">Supports PNG, JPG, WebP</p>
                 </div>
               )}
             </div>
 
             {/* Motion Prompt */}
             <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase font-bold text-[#786A61] block">
+              <label className="text-[10px] font-mono uppercase font-bold text-[#627067] block">
                 Animation & Motion Instructions
               </label>
               <textarea
                 value={animateImagePrompt}
                 onChange={(e) => setAnimateImagePrompt(e.target.value)}
                 rows={3}
-                className="w-full p-3 bg-[#FAF6F0] border border-[#E6CBBD] text-xs text-[#351D1D] rounded-xs focus:outline-hidden focus:border-[#661414]"
+                className="w-full p-3 bg-[#F7F8F5] border border-[#E3E9E3] text-xs text-[#252E29] rounded-xs focus:outline-hidden focus:border-[#24483C]"
                 placeholder="e.g. Smooth camera push-in with dynamic fluid flow through the capillary..."
               />
             </div>
 
             {/* Aspect Ratio */}
             <div className="space-y-1.5">
-              <label className="text-[10px] font-mono uppercase font-bold text-[#786A61] block">
+              <label className="text-[10px] font-mono uppercase font-bold text-[#627067] block">
                 Aspect Ratio
               </label>
               <div className="flex items-center gap-3">
@@ -826,8 +813,8 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   onClick={() => setAnimateAspectRatio('9:16')}
                   className={`px-3 py-1.5 text-xs font-mono font-medium rounded-xs border transition-colors cursor-pointer ${
                     animateAspectRatio === '9:16'
-                      ? 'bg-[#661414] text-[#FFFDF9] border-[#661414] font-bold'
-                      : 'bg-[#FAF6F0] text-[#351D1D] border-[#E6CBBD]'
+                      ? 'bg-[#24483C] text-[#FFFFFF] border-[#24483C] font-bold'
+                      : 'bg-[#F7F8F5] text-[#252E29] border-[#E3E9E3]'
                   }`}
                 >
                   9:16 (Portrait Reel)
@@ -837,8 +824,8 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   onClick={() => setAnimateAspectRatio('16:9')}
                   className={`px-3 py-1.5 text-xs font-mono font-medium rounded-xs border transition-colors cursor-pointer ${
                     animateAspectRatio === '16:9'
-                      ? 'bg-[#661414] text-[#FFFDF9] border-[#661414] font-bold'
-                      : 'bg-[#FAF6F0] text-[#351D1D] border-[#E6CBBD]'
+                      ? 'bg-[#24483C] text-[#FFFFFF] border-[#24483C] font-bold'
+                      : 'bg-[#F7F8F5] text-[#252E29] border-[#E3E9E3]'
                   }`}
                 >
                   16:9 (Landscape)
@@ -849,7 +836,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
             <button
               onClick={handleAnimateImageVideo}
               disabled={isAnimateGenerating || !animateImageBase64}
-              className="w-full py-2.5 px-4 bg-[#661414] hover:bg-[#501010] disabled:opacity-50 text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 bg-[#24483C] hover:bg-[#1B372D] disabled:opacity-50 text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               {isAnimateGenerating ? (
                 <>
@@ -863,20 +850,26 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                 </>
               )}
             </button>
+
+            {animateStatusMessage && (
+              <p className={`text-[11px] font-mono ${animateStreamStatus === 'error' ? 'text-[#9B2C2C]' : 'text-[#627067]'}`}>
+                {animateStatusMessage}
+              </p>
+            )}
           </div>
 
           {/* Animated Video Preview */}
-          <div className="lg:col-span-6 flex flex-col items-center justify-center bg-[#FAF6F0] border border-[#E6CBBD] p-4 rounded-xs min-h-[380px]">
+          <div className="lg:col-span-6 flex flex-col items-center justify-center bg-[#F7F8F5] border border-[#E3E9E3] p-4 rounded-xs min-h-[380px]">
             {isAnimateGenerating ? (
               <div className="text-center space-y-3 p-8 animate-pulse">
-                <Film className="w-8 h-8 mx-auto text-[#661414]" />
-                <h4 className="font-serif font-bold text-sm text-[#351D1D]">
+                <Film className="w-8 h-8 mx-auto text-[#24483C]" />
+                <h4 className="font-serif font-bold text-sm text-[#252E29]">
                   Animating photo with Veo 3 Neural Canvas
                 </h4>
-                <p className="text-xs text-[#786A61]">
+                <p className="text-xs text-[#627067]">
                   Generating realistic video frames based on your uploaded still image.
                 </p>
-                <div className="flex items-center justify-center gap-2 text-xs font-mono text-[#C04E2A]">
+                <div className="flex items-center justify-center gap-2 text-xs font-mono text-[#C47B5A]">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                   <span>Elapsed: {animateElapsedSeconds}s</span>
                 </div>
@@ -884,7 +877,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
             ) : animatedVideoUrl ? (
               <div className="space-y-3 w-full flex flex-col items-center">
                 <div
-                  className={`relative overflow-hidden rounded-xs border-2 border-[#351D1D] shadow-lg bg-black ${
+                  className={`relative overflow-hidden rounded-xs border-2 border-[#252E29] shadow-lg bg-black ${
                     animateAspectRatio === '9:16' ? 'w-[240px] aspect-[9/16]' : 'w-full max-w-[480px] aspect-video'
                   }`}
                 >
@@ -907,16 +900,16 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   />
 
                   {animateStreamStatus === 'ready' && (
-                    <div className="absolute top-2 left-2 bg-black/75 px-2 py-0.5 rounded-xs text-[10px] font-mono text-[#416C49] font-bold flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#416C49] animate-pulse"></span>
+                    <div className="absolute top-2 left-2 bg-black/75 px-2 py-0.5 rounded-xs text-[10px] font-mono text-[#24483C] font-bold flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#24483C] animate-pulse"></span>
                       <span>ANIMATION LIVE</span>
                     </div>
                   )}
                 </div>
 
                 {animateStreamStatus === 'error' && (
-                  <div className="w-full max-w-md p-3 bg-[#661414]/10 border border-[#661414]/30 rounded-xs text-xs space-y-2 text-center">
-                    <p className="font-semibold text-[#661414] flex items-center justify-center gap-1.5">
+                  <div className="w-full max-w-md p-3 bg-[#24483C]/10 border border-[#24483C]/30 rounded-xs text-xs space-y-2 text-center">
+                    <p className="font-semibold text-[#24483C] flex items-center justify-center gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       <span>Animation stream playback glitch detected</span>
                     </p>
@@ -927,7 +920,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                           setAnimatedVideoUrl(`${fallback}?repair=${Date.now()}`);
                           setAnimateStreamStatus('ready');
                         }}
-                        className="px-3 py-1 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs cursor-pointer flex items-center gap-1"
+                        className="px-3 py-1 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs cursor-pointer flex items-center gap-1"
                       >
                         <RefreshCw className="w-3 h-3" />
                         <span>Self-Repair Stream</span>
@@ -940,7 +933,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   <button
                     onClick={() => handleDownloadVideo(animatedVideoUrl, `animated_reel_${animateAspectRatio.replace(':', '_')}.mp4`)}
                     disabled={isDownloading}
-                    className="px-3.5 py-1.5 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+                    className="px-3.5 py-1.5 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
                   >
                     {isDownloading ? (
                       <>
@@ -957,15 +950,15 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   <a
                     href={`${animatedVideoUrl}${animatedVideoUrl.includes('?') ? '&' : '?'}download=1`}
                     download={`animated_reel_${animateAspectRatio.replace(':', '_')}.mp4`}
-                    className="px-3 py-1.5 bg-[#FFFDF9] border border-[#E6CBBD] text-xs font-medium text-[#351D1D] rounded-xs"
+                    className="px-3 py-1.5 bg-[#FFFFFF] border border-[#E3E9E3] text-xs font-medium text-[#252E29] rounded-xs"
                   >
                     Direct Link
                   </a>
                 </div>
               </div>
             ) : (
-              <div className="text-center space-y-2 text-[#786A61] p-8">
-                <ImageIcon className="w-8 h-8 mx-auto text-[#B58777]" />
+              <div className="text-center space-y-2 text-[#627067] p-8">
+                <ImageIcon className="w-8 h-8 mx-auto text-[#627067]" />
                 <p className="text-xs">Upload a photo on the left and click Animate to view the Veo video.</p>
               </div>
             )}
@@ -973,45 +966,45 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
         </div>
       )}
 
-      {/* TOOL 3: Create & Edit Images (gemini-nano-banana-2.1) */}
+      {/* TOOL 3: Create & Edit Images */}
       {activeTool === 'image' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[#FFFDF9] border border-[#E6CBBD] p-6 rounded-b-xs shadow-xs">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[#FFFFFF] border border-[#E3E9E3] p-6 rounded-b-xs shadow-xs">
           <div className="lg:col-span-6 space-y-5">
             <div className="space-y-1">
-              <span className="text-[10px] font-mono uppercase text-[#C04E2A] font-bold">
-                MODEL: gemini-nano-banana-2.1
+              <span className="text-[10px] font-mono uppercase text-[#627067] font-semibold">
+                ENGINE: AI Image Generator
               </span>
-              <h3 className="font-serif text-lg font-bold text-[#351D1D]">
+              <h3 className="font-serif text-lg font-bold text-[#252E29]">
                 Create & Edit Clinical Images
               </h3>
-              <p className="text-xs text-[#786A61]">
+              <p className="text-xs text-[#627067]">
                 High-definition editorial medical illustration generation and prompt-based image modification.
               </p>
             </div>
 
             {/* Mode A: Create from prompt */}
-            <div className="p-4 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs space-y-3">
-              <h4 className="font-serif font-bold text-xs text-[#351D1D] uppercase tracking-wider">
+            <div className="p-4 bg-[#F7F8F5] border border-[#E3E9E3] rounded-xs space-y-3">
+              <h4 className="font-serif font-bold text-xs text-[#252E29] uppercase tracking-wider">
                 Option A: Create Image from Text Prompt
               </h4>
               <textarea
                 value={imagePrompt}
                 onChange={(e) => setImagePrompt(e.target.value)}
                 rows={3}
-                className="w-full p-2.5 bg-[#FFFDF9] border border-[#E6CBBD] text-xs text-[#351D1D] rounded-xs focus:outline-hidden focus:border-[#661414]"
+                className="w-full p-2.5 bg-[#FFFFFF] border border-[#E3E9E3] text-xs text-[#252E29] rounded-xs focus:outline-hidden focus:border-[#24483C]"
                 placeholder="Describe your desired editorial illustration..."
               />
 
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono text-[#786A61]">Aspect Ratio:</span>
+                <span className="text-[10px] font-mono text-[#627067]">Aspect Ratio:</span>
                 {(['1:1', '16:9', '9:16', '4:3'] as const).map((ar) => (
                   <button
                     key={ar}
                     onClick={() => setImageAspectRatio(ar)}
                     className={`px-2 py-0.5 text-[10px] font-mono rounded-xs border cursor-pointer ${
                       imageAspectRatio === ar
-                        ? 'bg-[#661414] text-white border-[#661414] font-bold'
-                        : 'bg-[#FFFDF9] text-[#786A61] border-[#E6CBBD]'
+                        ? 'bg-[#24483C] text-white border-[#24483C] font-bold'
+                        : 'bg-[#FFFFFF] text-[#627067] border-[#E3E9E3]'
                     }`}
                   >
                     {ar}
@@ -1022,25 +1015,25 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
               <button
                 onClick={handleGenerateImage}
                 disabled={isImageGenerating || !imagePrompt.trim()}
-                className="w-full py-2 bg-[#661414] hover:bg-[#501010] disabled:opacity-50 text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2 bg-[#24483C] hover:bg-[#1B372D] disabled:opacity-50 text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isImageGenerating ? (
                   <>
                     <RefreshCw className="w-3 h-3 animate-spin" />
-                    <span>Rendering with Nano Banana 2.1...</span>
+                    <span>Generating image...</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-3 h-3" />
-                    <span>Generate Image (Nano Banana 2.1)</span>
+                    <span>Generate Image</span>
                   </>
                 )}
               </button>
             </div>
 
             {/* Mode B: Edit existing image */}
-            <div className="p-4 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs space-y-3">
-              <h4 className="font-serif font-bold text-xs text-[#351D1D] uppercase tracking-wider">
+            <div className="p-4 bg-[#F7F8F5] border border-[#E3E9E3] rounded-xs space-y-3">
+              <h4 className="font-serif font-bold text-xs text-[#252E29] uppercase tracking-wider">
                 Option B: Edit Image with Prompt
               </h4>
 
@@ -1062,18 +1055,18 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
               />
 
               {editSourceImage ? (
-                <div className="flex items-center justify-between bg-[#FFFDF9] p-2 border border-[#E6CBBD] rounded-xs">
+                <div className="flex items-center justify-between bg-[#FFFFFF] p-2 border border-[#E3E9E3] rounded-xs">
                   <div className="flex items-center gap-2">
                     <img
                       src={editSourceImage}
                       alt="Source for editing"
-                      className="w-12 h-12 object-cover rounded-xs border border-[#E6CBBD]"
+                      className="w-12 h-12 object-cover rounded-xs border border-[#E3E9E3]"
                     />
-                    <span className="text-xs text-[#351D1D] font-medium">Image loaded</span>
+                    <span className="text-xs text-[#252E29] font-medium">Image loaded</span>
                   </div>
                   <button
                     onClick={() => editFileInputRef.current?.click()}
-                    className="px-2 py-1 text-[11px] border border-[#E6CBBD] hover:bg-[#FAF6F0] rounded-xs cursor-pointer"
+                    className="px-2 py-1 text-[11px] border border-[#E3E9E3] hover:bg-[#F7F8F5] rounded-xs cursor-pointer"
                   >
                     Change
                   </button>
@@ -1081,9 +1074,9 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
               ) : (
                 <button
                   onClick={() => editFileInputRef.current?.click()}
-                  className="w-full py-2 bg-[#FFFDF9] border border-dashed border-[#E6CBBD] hover:border-[#661414] text-xs text-[#351D1D] font-medium rounded-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2 bg-[#FFFFFF] border border-dashed border-[#E3E9E3] hover:border-[#24483C] text-xs text-[#252E29] font-medium rounded-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Upload className="w-3.5 h-3.5 text-[#661414]" />
+                  <Upload className="w-3.5 h-3.5 text-[#24483C]" />
                   <span>Upload Image to Edit</span>
                 </button>
               )}
@@ -1093,39 +1086,43 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                 value={editPrompt}
                 onChange={(e) => setEditPrompt(e.target.value)}
                 placeholder="e.g. Add clinical annotations pointing to cellular receptors..."
-                className="w-full p-2.5 bg-[#FFFDF9] border border-[#E6CBBD] text-xs text-[#351D1D] rounded-xs focus:outline-hidden focus:border-[#661414]"
+                className="w-full p-2.5 bg-[#FFFFFF] border border-[#E3E9E3] text-xs text-[#252E29] rounded-xs focus:outline-hidden focus:border-[#24483C]"
               />
 
               <button
                 onClick={handleEditImage}
                 disabled={isEditingImage || !editSourceImage || !editPrompt.trim()}
-                className="w-full py-2 bg-[#416C49] hover:bg-[#34583b] disabled:opacity-50 text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2 bg-[#24483C] hover:bg-[#1B372D] disabled:opacity-50 text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isEditingImage ? (
                   <>
                     <RefreshCw className="w-3 h-3 animate-spin" />
-                    <span>Applying Edits with Nano Banana 2.1...</span>
+                    <span>Applying edits...</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-3 h-3" />
-                    <span>Apply Edits (Nano Banana 2.1)</span>
+                    <span>Apply Edits</span>
                   </>
                 )}
               </button>
+
+              {imageStatusMessage && (
+                <p className="text-[11px] font-mono text-[#9B2C2C]">{imageStatusMessage}</p>
+              )}
             </div>
           </div>
 
           {/* Image Canvas Preview */}
-          <div className="lg:col-span-6 flex flex-col items-center justify-center bg-[#FAF6F0] border border-[#E6CBBD] p-4 rounded-xs min-h-[380px]">
+          <div className="lg:col-span-6 flex flex-col items-center justify-center bg-[#F7F8F5] border border-[#E3E9E3] p-4 rounded-xs min-h-[380px]">
             {isImageGenerating || isEditingImage ? (
               <div className="text-center space-y-3 p-8 animate-pulse">
-                <Sparkles className="w-8 h-8 mx-auto text-[#661414]" />
-                <h4 className="font-serif font-bold text-sm text-[#351D1D]">
-                  Rendering with gemini-nano-banana-2.1
+                <Sparkles className="w-8 h-8 mx-auto text-[#24483C]" />
+                <h4 className="font-serif font-bold text-sm text-[#252E29]">
+                  Rendering clinical visual...
                 </h4>
-                <p className="text-xs text-[#786A61]">
-                  Generating high-fidelity medical visuals according to MOTIVA editorial constitution.
+                <p className="text-xs text-[#627067]">
+                  Generating editorial medical visuals according to MOTIVA style guidelines.
                 </p>
               </div>
             ) : generatedImageUrl ? (
@@ -1133,7 +1130,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                 <img
                   src={generatedImageUrl}
                   alt="Generated visual"
-                  className="max-h-[360px] max-w-full rounded-xs border-2 border-[#351D1D] shadow-lg object-contain bg-white"
+                  className="max-h-[360px] max-w-full rounded-xs border-2 border-[#252E29] shadow-lg object-contain bg-white"
                 />
                 <div className="flex items-center gap-2">
                   <a
@@ -1141,9 +1138,9 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                     download="nano_banana_editorial_graphic.png"
                     target="_blank"
                     rel="noreferrer"
-                    className="px-3.5 py-1.5 bg-[#FFFDF9] border border-[#E6CBBD] hover:bg-[#F8F2EB] text-xs font-semibold text-[#351D1D] rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="px-3.5 py-1.5 bg-[#FFFFFF] border border-[#E3E9E3] hover:bg-[#F2F5F1] text-xs font-semibold text-[#252E29] rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#C04E2A]" />
+                    <Download className="w-3.5 h-3.5 text-[#C47B5A]" />
                     <span>Download PNG</span>
                   </a>
                   <button
@@ -1151,7 +1148,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                       setAnimateImageBase64(generatedImageUrl);
                       setActiveTool('animate');
                     }}
-                    className="px-3.5 py-1.5 bg-[#661414] hover:bg-[#501010] text-[#FFFDF9] text-xs font-semibold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="px-3.5 py-1.5 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
                     <Film className="w-3.5 h-3.5" />
                     <span>Send to Veo 3 Video Animator</span>
@@ -1159,8 +1156,8 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="text-center space-y-2 text-[#786A61] p-8">
-                <ImageIcon className="w-8 h-8 mx-auto text-[#B58777]" />
+              <div className="text-center space-y-2 text-[#627067] p-8">
+                <ImageIcon className="w-8 h-8 mx-auto text-[#627067]" />
                 <p className="text-xs">Your generated or edited graphic will appear here.</p>
               </div>
             )}
@@ -1168,40 +1165,40 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
         </div>
       )}
 
-      {/* TOOL 4: Google Search Grounding (gemini-3.8-flash + googleSearch) */}
+      {/* TOOL 4: Grounded Web Search */}
       {activeTool === 'grounding' && (
-        <div className="bg-[#FFFDF9] border border-[#E6CBBD] p-6 rounded-b-xs shadow-xs space-y-6">
+        <div className="bg-[#FFFFFF] border border-[#E3E9E3] p-6 rounded-b-xs shadow-xs space-y-6">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono uppercase text-[#C04E2A] font-bold">
-                MODEL: gemini-3.8-flash WITH googleSearch TOOL
+              <span className="text-[10px] font-mono uppercase text-[#627067] font-semibold">
+                ENGINE: Grounded Web Search
               </span>
-              <span className="px-2 py-0.5 bg-[#416C49]/15 text-[#416C49] font-mono text-[10px] font-bold rounded-xs">
+              <span className="px-2 py-0.5 bg-[#EDF3EE] text-[#24483C] font-mono text-[10px] font-medium rounded-xs">
                 Real-Time Grounding
               </span>
             </div>
-            <h3 className="font-serif text-lg font-bold text-[#351D1D]">
+            <h3 className="font-serif text-lg font-bold text-[#252E29]">
               Google Search Grounding for Up-to-Date Clinical Evidence
             </h3>
-            <p className="text-xs text-[#786A61] max-w-3xl leading-relaxed">
+            <p className="text-xs text-[#627067] max-w-3xl leading-relaxed">
               Verify recent clinical literature, journal trials, and consensus statements in real time. Directly import verified search results into your claim ledger.
             </p>
           </div>
 
           <form onSubmit={handleSearchGrounding} className="space-y-3">
             <div className="relative">
-              <Search className="w-4 h-4 text-[#786A61] absolute left-3 top-3.5" />
+              <Search className="w-4 h-4 text-[#627067] absolute left-3 top-3.5" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search latest clinical trials, biomarker findings, or author consensus..."
-                className="w-full pl-10 pr-32 py-3 bg-[#FAF6F0] border border-[#E6CBBD] text-xs text-[#351D1D] rounded-xs focus:outline-hidden focus:border-[#661414] font-medium"
+                className="w-full pl-10 pr-32 py-3 bg-[#F7F8F5] border border-[#E3E9E3] text-xs text-[#252E29] rounded-xs focus:outline-hidden focus:border-[#24483C] font-medium"
               />
               <button
                 type="submit"
                 disabled={isSearching || !searchQuery.trim()}
-                className="absolute right-2 top-2 px-4 py-1.5 bg-[#661414] hover:bg-[#501010] disabled:opacity-50 text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="absolute right-2 top-2 px-4 py-1.5 bg-[#24483C] hover:bg-[#1B372D] disabled:opacity-50 text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 {isSearching ? (
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -1215,7 +1212,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
 
           {/* Quick presets */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-[10px] font-mono text-[#786A61] font-bold uppercase mr-1">
+            <span className="text-[10px] font-mono text-[#627067] font-bold uppercase mr-1">
               Popular Clinical Searches:
             </span>
             {[
@@ -1229,7 +1226,7 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                   setSearchQuery(preset);
                   setTimeout(() => handleSearchGrounding(), 50);
                 }}
-                className="px-2.5 py-1 bg-[#FAF6F0] hover:bg-[#F8F2EB] border border-[#E6CBBD] text-[#351D1D] text-[11px] rounded-xs cursor-pointer font-medium"
+                className="px-2.5 py-1 bg-[#F7F8F5] hover:bg-[#F2F5F1] border border-[#E3E9E3] text-[#252E29] text-[11px] rounded-xs cursor-pointer font-medium"
               >
                 {preset}
               </button>
@@ -1238,30 +1235,36 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
 
           {/* Search Result Display */}
           {isSearching && (
-            <div className="p-8 text-center space-y-2 bg-[#FAF6F0] border border-[#E6CBBD] rounded-xs animate-pulse">
-              <RefreshCw className="w-6 h-6 mx-auto animate-spin text-[#661414]" />
-              <h4 className="font-serif font-bold text-sm text-[#351D1D]">
+            <div className="p-8 text-center space-y-2 bg-[#F7F8F5] border border-[#E3E9E3] rounded-xs animate-pulse">
+              <RefreshCw className="w-6 h-6 mx-auto animate-spin text-[#24483C]" />
+              <h4 className="font-serif font-bold text-sm text-[#252E29]">
                 Connecting to Google Search Grounding...
               </h4>
-              <p className="text-xs text-[#786A61]">
+              <p className="text-xs text-[#627067]">
                 Querying medical trial indices and peer-reviewed journal databases.
               </p>
             </div>
           )}
 
+          {searchError && (
+            <div className="p-3.5 bg-[#FDF0EE] border border-[#EAC6C1] text-xs text-[#9B2C2C] rounded-xs">
+              {searchError}
+            </div>
+          )}
+
           {searchResult && (
-            <div className="bg-[#FAF6F0] border border-[#E6CBBD] p-5 sm:p-6 rounded-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-[#E6CBBD] pb-3">
+            <div className="bg-[#F7F8F5] border border-[#E3E9E3] p-5 sm:p-6 rounded-xs space-y-4">
+              <div className="flex items-center justify-between border-b border-[#E3E9E3] pb-3">
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#416C49]" />
-                  <span className="font-mono text-xs font-bold text-[#351D1D] uppercase">
+                  <CheckCircle2 className="w-4 h-4 text-[#24483C]" />
+                  <span className="font-mono text-xs font-bold text-[#252E29] uppercase">
                     Grounded Medical Synthesis
                   </span>
                 </div>
 
                 <button
                   onClick={handleImportSearchToClaim}
-                  className="px-3 py-1.5 bg-[#416C49] hover:bg-[#34583b] text-[#FFFDF9] text-xs font-semibold rounded-xs shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 bg-[#24483C] hover:bg-[#1B372D] text-[#FFFFFF] text-xs font-semibold rounded-xs shadow-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Import as New Claim</span>
@@ -1269,19 +1272,19 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
               </div>
 
               {importedNotice && (
-                <div className="p-2.5 bg-[#416C49]/15 border border-[#416C49]/30 text-xs text-[#416C49] font-medium rounded-xs">
+                <div className="p-2.5 bg-[#24483C]/15 border border-[#24483C]/30 text-xs text-[#24483C] font-medium rounded-xs">
                   {importedNotice}
                 </div>
               )}
 
-              <p className="font-serif text-sm leading-relaxed text-[#351D1D] bg-[#FFFDF9] p-4 border border-[#E6CBBD] rounded-xs">
+              <p className="font-serif text-sm leading-relaxed text-[#252E29] bg-[#FFFFFF] p-4 border border-[#E3E9E3] rounded-xs">
                 {searchResult.answer}
               </p>
 
               {/* Cited Sources */}
               {searchResult.sources && searchResult.sources.length > 0 && (
                 <div className="space-y-2">
-                  <span className="text-[10px] font-mono uppercase text-[#786A61] font-bold block">
+                  <span className="text-[10px] font-mono uppercase text-[#627067] font-bold block">
                     Google Grounding Sources & Citations:
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1291,10 +1294,10 @@ export const AiMediaStudio: React.FC<AiMediaStudioProps> = ({
                         href={s.uri}
                         target="_blank"
                         rel="noreferrer"
-                        className="p-2.5 bg-[#FFFDF9] border border-[#E6CBBD] hover:border-[#661414] rounded-xs flex items-center justify-between gap-2 text-xs transition-colors"
+                        className="p-2.5 bg-[#FFFFFF] border border-[#E3E9E3] hover:border-[#24483C] rounded-xs flex items-center justify-between gap-2 text-xs transition-colors"
                       >
-                        <span className="truncate font-medium text-[#351D1D]">{s.title}</span>
-                        <ExternalLink className="w-3 h-3 text-[#C04E2A] shrink-0" />
+                        <span className="truncate font-medium text-[#252E29]">{s.title}</span>
+                        <ExternalLink className="w-3 h-3 text-[#C47B5A] shrink-0" />
                       </a>
                     ))}
                   </div>

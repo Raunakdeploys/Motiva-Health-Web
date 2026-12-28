@@ -98,19 +98,19 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#FFFDF9] border border-[#DED2C5] overflow-hidden">
+    <div className="flex flex-col h-full bg-[#FFFFFF] border border-[#DED2C5] overflow-hidden">
       {/* 01. Galley Document Ribbon & Controls */}
       <div className="p-3 bg-[#F5EFE6]/60 border-b border-[#DED2C5] flex flex-wrap items-center justify-between gap-2.5 text-xs">
         {/* Page Navigation */}
         <div className="flex items-center gap-1.5">
-          <span className="font-mono text-[10px] uppercase text-[#786A61] font-semibold">
+          <span className="font-mono text-[10px] uppercase text-[#627067] font-semibold">
             Page:
           </span>
           <div className="flex items-center gap-1">
             <button
               disabled={currentPage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="p-1 border border-[#DED2C5] hover:bg-[#FFFDF9] disabled:opacity-30 rounded-xs cursor-pointer text-[#391E1D]"
+              className="p-1 border border-[#DED2C5] hover:bg-[#FFFFFF] disabled:opacity-30 rounded-xs cursor-pointer text-[#391E1D]"
               title="Previous page"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -121,7 +121,7 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
             <button
               disabled={currentPage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="p-1 border border-[#DED2C5] hover:bg-[#FFFDF9] disabled:opacity-30 rounded-xs cursor-pointer text-[#391E1D]"
+              className="p-1 border border-[#DED2C5] hover:bg-[#FFFFFF] disabled:opacity-30 rounded-xs cursor-pointer text-[#391E1D]"
               title="Next page"
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -141,10 +141,10 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
                 onClick={() => setCurrentPage(pageNum)}
                 className={`w-6 h-6 text-[10px] font-mono rounded-xs border transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-[#74191D] text-[#FFFDF9] border-[#74191D] font-bold'
+                    ? 'bg-[#74191D] text-[#FFFFFF] border-[#74191D] font-bold'
                     : hasPassages
-                    ? 'bg-[#FFFDF9] text-[#391E1D] border-[#DED2C5] hover:bg-[#F5EFE6]'
-                    : 'bg-transparent text-[#786A61]/40 border-transparent'
+                    ? 'bg-[#FFFFFF] text-[#391E1D] border-[#DED2C5] hover:bg-[#F5EFE6]'
+                    : 'bg-transparent text-[#627067]/40 border-transparent'
                 }`}
               >
                 {pageNum}
@@ -157,17 +157,17 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
         <div className="flex items-center gap-1">
           <button
             onClick={() => setZoomScale((z) => Math.max(0.8, z - 0.1))}
-            className="p-1 border border-[#DED2C5] hover:bg-[#FFFDF9] rounded-xs text-[#786A61] cursor-pointer"
+            className="p-1 border border-[#DED2C5] hover:bg-[#FFFFFF] rounded-xs text-[#627067] cursor-pointer"
             title="Zoom out"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <span className="text-[10px] font-mono text-[#786A61] px-1">
+          <span className="text-[10px] font-mono text-[#627067] px-1">
             {Math.round(zoomScale * 100)}%
           </span>
           <button
             onClick={() => setZoomScale((z) => Math.min(1.4, z + 0.1))}
-            className="p-1 border border-[#DED2C5] hover:bg-[#FFFDF9] rounded-xs text-[#786A61] cursor-pointer"
+            className="p-1 border border-[#DED2C5] hover:bg-[#FFFFFF] rounded-xs text-[#627067] cursor-pointer"
             title="Zoom in"
           >
             <ZoomIn className="w-3.5 h-3.5" />
@@ -176,15 +176,15 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
       </div>
 
       {/* 02. Search & Section Filter Bar */}
-      <div className="p-2.5 border-b border-[#DED2C5] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-[#FFFDF9] text-xs">
+      <div className="p-2.5 border-b border-[#DED2C5] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-[#FFFFFF] text-xs">
         <div className="relative flex-1">
-          <Search className="w-3.5 h-3.5 text-[#786A61] absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-[#627067] absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={internalSearch}
             onChange={(e) => setInternalSearch(e.target.value)}
             placeholder="Search text on page..."
-            className="w-full bg-[#FFFDF9] border border-[#DED2C5] text-xs py-1 pl-8 pr-3 text-[#391E1D] placeholder-[#786A61] rounded-xs focus:outline-none focus:border-[#74191D]"
+            className="w-full bg-[#FFFFFF] border border-[#DED2C5] text-xs py-1 pl-8 pr-3 text-[#391E1D] placeholder-[#627067] rounded-xs focus:outline-none focus:border-[#74191D]"
           />
         </div>
 
@@ -195,8 +195,8 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
               onClick={() => setSelectedSectionFilter(sec)}
               className={`px-2 py-0.5 rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
                 selectedSectionFilter === sec
-                  ? 'bg-[#391E1D] text-[#FFFDF9] font-semibold'
-                  : 'text-[#786A61] hover:text-[#391E1D] hover:bg-[#F5EFE6]'
+                  ? 'bg-[#391E1D] text-[#FFFFFF] font-semibold'
+                  : 'text-[#627067] hover:text-[#391E1D] hover:bg-[#F5EFE6]'
               }`}
             >
               {sec}
@@ -211,7 +211,7 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
         style={{ fontSize: `${zoomScale * 0.875}rem` }}
       >
         {/* Source Authenticity Disclosure */}
-        <div className="p-2 bg-[#F5EFE6] border border-[#DED2C5] text-[10px] font-mono text-[#786A61] flex items-center justify-between">
+        <div className="p-2 bg-[#F5EFE6] border border-[#DED2C5] text-[10px] font-mono text-[#627067] flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Info className="w-3.5 h-3.5 text-[#74191D] shrink-0" />
             <span>
@@ -233,11 +233,11 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
                 className={`pt-3 pb-4 transition-all cursor-pointer rounded-xs px-3 ${
                   isSelected
                     ? 'bg-[#F7E9DE] border-l-3 border-[#74191D] shadow-xs'
-                    : 'hover:bg-[#FFFDF9]'
+                    : 'hover:bg-[#FFFFFF]'
                 }`}
               >
                 {/* Section & Metadata Header */}
-                <div className="flex items-center justify-between text-[10px] font-mono text-[#786A61] mb-2">
+                <div className="flex items-center justify-between text-[10px] font-mono text-[#627067] mb-2">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-[#74191D]">
                       Section: {passage.section}
@@ -266,7 +266,7 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
                       <Quote className="w-3 h-3 text-[#BB4B2D]" />
                       Active Evidence Anchor Selected
                     </span>
-                    <span className="text-[#786A61] font-normal">
+                    <span className="text-[#627067] font-normal">
                       Click to formulate or review claim
                     </span>
                   </div>
@@ -275,7 +275,7 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
             );
           })
         ) : (
-          <div className="py-16 text-center text-[#786A61] space-y-2">
+          <div className="py-16 text-center text-[#627067] space-y-2">
             <BookOpen className="w-6 h-6 mx-auto text-[#DED2C5]" />
             <p className="text-xs">No extracted passages found on Page {currentPage} matching this filter.</p>
             <button
@@ -292,11 +292,11 @@ export const SourceViewer: React.FC<SourceViewerProps> = ({
       </div>
 
       {/* 04. Bottom Status & Ingestion Trace */}
-      <div className="p-2.5 bg-[#FFFDF9] border-t border-[#DED2C5] flex items-center justify-between text-[10px] font-mono text-[#786A61]">
+      <div className="p-2.5 bg-[#FFFFFF] border-t border-[#DED2C5] flex items-center justify-between text-[10px] font-mono text-[#627067]">
         <span className="truncate max-w-[280px]">
           {paper.filename} ({paper.journal})
         </span>
-          <span className="text-[#786A61] font-medium">
+          <span className="text-[#627067] font-medium">
             Source text · review status shown above
           </span>
       </div>
